@@ -100,5 +100,25 @@ jobs:
           uv run alembic downgrade -1
           uv run alembic upgrade head
 
+      - name: Verify LangGraph checkpoint schema setup and rollback
+        run: |
+          uv run python - <<'PY'
+          import asyncio
+          import os
+          from ecommerce_customer_agent.graph.checkpoint_schema import (
+              setup_checkpoint_tables,
+              teardown_checkpoint_tables,
+          )
+
+          async def main() -> None:
+              url = os.environ["TEST_MIGRATION_DATABASE_URL"]
+              v1 = await setup_checkpoint_tables(url, app_role=os.environ["DB_APP_ROLE"])
+              await teardown_checkpoint_tables(url)
+              v2 = await setup_checkpoint_tables(url, app_role=os.environ["DB_APP_ROLE"])
+              assert v1 == v2 and v1 >= 0
+
+          asyncio.run(main())
+          PY
+
       - name: Run pytest (unit, smoke, and PostgreSQL integration)
         run: uv run pytest -v
