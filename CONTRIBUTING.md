@@ -44,11 +44,12 @@ git push -u origin feat/your-feature
 - `ci`: CI/CD 配置变更
 - `chore`: 其他日常维护
 
-项目已配置本地 commit 模板（`.gitmessage`）以及 `commitizen` `commit-msg` hook（需运行 `pre-commit install --hook-type pre-commit --hook-type commit-msg` 激活）。
+项目已配置本地 commit 模板（`.gitmessage`）以及 `commitizen` `commit-msg` hook（需运行 `uv run pre-commit install --hook-type pre-commit --hook-type commit-msg` 激活）。
 
 ## 3. 代码质量检查
 
-提交前 `pre-commit` 会自动执行以下检查：
+提交前 `pre-commit` 会自动执行以下检查（也可通过 `uv run` 手动执行）：
 - 基础格式与安全：行尾空格、文件末尾换行、YAML/TOML/JSON 校验、大文件拦截、私钥检测
-- Python 代码检查与格式化：`ruff` + `ruff-format`
+- Python 代码检查与格式化：`uv run ruff check .` 与 `uv run ruff format .`
+- 单元测试：`uv run pytest`
 - 提交信息校验：`commitizen`

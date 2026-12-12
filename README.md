@@ -4,24 +4,25 @@
 
 ## 快速开始
 
-### 1. 环境准备
+本项目使用 [`uv`](https://docs.astral.sh/uv/) 进行 Python 版本、虚拟环境与依赖管理。
 
-建议使用 Python 3.11+ 与虚拟环境：
+### 1. 同步环境与依赖
 
 ```bash
-python -m venv .venv
-# Windows (PowerShell)
-.venv\Scripts\Activate.ps1
-# macOS / Linux
-source .venv/bin/activate
-
-pip install -e ".[dev]"
+# 安装项目与开发依赖（会自动创建 .venv 并使用 .python-version 指定的 Python）
+uv sync
 ```
+
+常用 `uv` 命令：
+- 添加运行依赖：`uv add <package>`
+- 添加开发依赖：`uv add --dev <package>`
+- 运行测试：`uv run pytest`
+- 代码检查与格式化：`uv run ruff check .` / `uv run ruff format .`
 
 ### 2. 安装 Git Hooks
 
 ```bash
-pre-commit install --hook-type pre-commit --hook-type commit-msg
+uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
 ```
 
 ### 3. 环境变量配置
