@@ -6,7 +6,7 @@ import uuid
 
 import httpx
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +19,7 @@ from ecommerce_customer_agent.db.models.conversation import Message
 from ecommerce_customer_agent.db.repositories.conversations import ConversationRepository
 from ecommerce_customer_agent.db.seed import seed_users
 from ecommerce_customer_agent.services.conversation_service import ConversationService
+from tests.integration._db_cleanup import cleanup_m1_test_tables
 
 
 async def test_conversations_lifecycle_history_masking_and_partial_unique_index(
@@ -192,16 +193,4 @@ async def test_conversations_lifecycle_history_masking_and_partial_unique_index(
                     == "conversation_not_found"
                 )
     finally:
-        if created_conv_ids:
-            await migration_db_session.execute(
-                text("DELETE FROM messages WHERE conversation_id = ANY(:cids)"),
-                {"cids": created_conv_ids},
-            )
-            await migration_db_session.execute(
-                text("DELETE FROM conversations WHERE conversation_id = ANY(:cids)"),
-                {"cids": created_conv_ids},
-            )
-        await migration_db_session.execute(
-            text("DELETE FROM users WHERE user_id IN ('USER-A', 'USER-B')")
-        )
-        await migration_db_session.commit()
+        await cleanup_m1_test_tables(migration_db_session)

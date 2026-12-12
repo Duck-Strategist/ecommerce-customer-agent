@@ -38,6 +38,7 @@ from ecommerce_customer_agent.graph.checkpointer import (
 )
 from ecommerce_customer_agent.services.conversation_service import ConversationService
 from ecommerce_customer_agent.services.thread_lease import ThreadLeaseManager
+from tests.integration._db_cleanup import cleanup_m1_test_tables
 
 
 def _build_minimal_graph(checkpointer: FencedAsyncPostgresSaver) -> Any:
@@ -272,36 +273,7 @@ async def test_m1_06_dual_process_lease_fencing_and_checkpoint_masking(
             assert raw_token not in combined
             assert "138****5678" in combined
     finally:
-        if thread_id:
-            await migration_db_session.execute(
-                text("DELETE FROM checkpoint_writes WHERE thread_id = :tid"),
-                {"tid": thread_id},
-            )
-            await migration_db_session.execute(
-                text("DELETE FROM checkpoint_blobs WHERE thread_id = :tid"),
-                {"tid": thread_id},
-            )
-            await migration_db_session.execute(
-                text("DELETE FROM checkpoints WHERE thread_id = :tid"),
-                {"tid": thread_id},
-            )
-            await migration_db_session.execute(
-                text("DELETE FROM thread_execution_leases WHERE thread_id = :tid"),
-                {"tid": thread_id},
-            )
-        if conv_id:
-            await migration_db_session.execute(
-                text("DELETE FROM messages WHERE conversation_id = :cid"),
-                {"cid": conv_id},
-            )
-            await migration_db_session.execute(
-                text("DELETE FROM conversations WHERE conversation_id = :cid"),
-                {"cid": conv_id},
-            )
-        await migration_db_session.execute(
-            text("DELETE FROM users WHERE user_id IN ('USER-A', 'USER-B')")
-        )
-        await migration_db_session.commit()
+        await cleanup_m1_test_tables(migration_db_session)
 
 
 async def test_stable_graph_message_ids_prevent_duplicate_append_on_retry(
@@ -318,7 +290,6 @@ async def test_stable_graph_message_ids_prevent_duplicate_append_on_retry(
     lease_mgr = ThreadLeaseManager(factory, ttl_seconds=30.0)
     principal_a = Principal(user_id="USER-A", role="customer", scope="demo-store")
 
-    conv_id = ""
     thread_id = ""
     try:
         async with factory() as session:
@@ -328,7 +299,6 @@ async def test_stable_graph_message_ids_prevent_duplicate_append_on_retry(
                 hmac_secret=test_settings.hmac_signing_secret.get_secret_value(),
             )
             conv = await conv_svc.create_conversation(principal_a)
-            conv_id = conv.conversation_id
             thread_id = conv.thread_id
 
         lease = await lease_mgr.acquire(thread_id, owner="retry-test")
@@ -363,33 +333,4 @@ async def test_stable_graph_message_ids_prevent_duplicate_append_on_retry(
         finally:
             await lease_mgr.release(lease)
     finally:
-        if thread_id:
-            await migration_db_session.execute(
-                text("DELETE FROM checkpoint_writes WHERE thread_id = :tid"),
-                {"tid": thread_id},
-            )
-            await migration_db_session.execute(
-                text("DELETE FROM checkpoint_blobs WHERE thread_id = :tid"),
-                {"tid": thread_id},
-            )
-            await migration_db_session.execute(
-                text("DELETE FROM checkpoints WHERE thread_id = :tid"),
-                {"tid": thread_id},
-            )
-            await migration_db_session.execute(
-                text("DELETE FROM thread_execution_leases WHERE thread_id = :tid"),
-                {"tid": thread_id},
-            )
-        if conv_id:
-            await migration_db_session.execute(
-                text("DELETE FROM messages WHERE conversation_id = :cid"),
-                {"cid": conv_id},
-            )
-            await migration_db_session.execute(
-                text("DELETE FROM conversations WHERE conversation_id = :cid"),
-                {"cid": conv_id},
-            )
-        await migration_db_session.execute(
-            text("DELETE FROM users WHERE user_id IN ('USER-A', 'USER-B')")
-        )
-        await migration_db_session.commit()
+        await cleanup_m1_test_tables(migration_db_session)

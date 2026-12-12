@@ -12,6 +12,7 @@ from ecommerce_customer_agent.auth.personas import DEMO_PERSONAS
 from ecommerce_customer_agent.config import Settings
 from ecommerce_customer_agent.db.models.user import User
 from ecommerce_customer_agent.db.seed import seed_users
+from tests.integration._db_cleanup import cleanup_m1_test_tables
 
 
 async def test_seed_users_is_idempotent_and_encrypts_addresses(
@@ -73,7 +74,4 @@ async def test_seed_users_is_idempotent_and_encrypts_addresses(
             await app_db_session.execute(text("DELETE FROM users WHERE user_id = 'USER-A'"))
         await app_db_session.rollback()
     finally:
-        await migration_db_session.execute(
-            text("DELETE FROM users WHERE user_id IN ('USER-A', 'USER-B', 'USER-INVALID-TIER')")
-        )
-        await migration_db_session.commit()
+        await cleanup_m1_test_tables(migration_db_session)

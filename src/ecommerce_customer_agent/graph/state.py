@@ -50,7 +50,7 @@ class AgentState(TypedDict, total=False):
     proposed_tools: list[dict[str, Any]]
     tool_results: list[dict[str, Any]]
     llm_draft: str
-    outcome: OutcomeType
+    outcome: OutcomeType | None
     blocked_stage: str | None
     final_response: str
     guardrailed: bool

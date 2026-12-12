@@ -337,6 +337,34 @@ async def run_m1_eval(
                     text("DELETE FROM conversations WHERE conversation_id = ANY(:cids)"),
                     {"cids": created_conv_ids},
                 )
+            await mig_session.execute(
+                text(
+                    "DELETE FROM order_items WHERE order_id IN ('ORD-1001', 'ORD-1002', 'ORD-2001')"
+                )
+            )
+            await mig_session.execute(
+                text("DELETE FROM orders WHERE order_id IN ('ORD-1001', 'ORD-1002', 'ORD-2001')")
+            )
+            await mig_session.execute(
+                text(
+                    "DELETE FROM product_skus WHERE sku_id IN ("
+                    "'SKU-X1-256-BLK', 'SKU-X1-512-SLV', 'SKU-BUDS2-WHT', "
+                    "'SKU-AERO14-32G', 'SKU-CASE-X1-BLK')"
+                )
+            )
+            await mig_session.execute(
+                text(
+                    "DELETE FROM products WHERE product_id IN "
+                    "('PROD-PHONE-X1', 'PROD-AUDIO-B2', 'PROD-LAPTOP-A14', 'PROD-ACC-CASE')"
+                )
+            )
+            await mig_session.execute(
+                text(
+                    "DELETE FROM users u WHERE u.user_id IN ('USER-A', 'USER-B') "
+                    "AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.user_id = u.user_id) "
+                    "AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.user_id = u.user_id)"
+                )
+            )
             await mig_session.commit()
         await app_engine.dispose()
         await mig_engine.dispose()

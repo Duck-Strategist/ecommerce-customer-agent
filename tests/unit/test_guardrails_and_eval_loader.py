@@ -4,11 +4,18 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from evals.runners.evaluators import compute_wilson_95_ci
 from evals.runners.loader import DatasetValidationError, load_and_validate_dataset
 
+from ecommerce_customer_agent.config import Settings
+from ecommerce_customer_agent.graph.llm import (
+    OpenAICompatibleLLMClient,
+    parse_route_decision_json,
+)
 from ecommerce_customer_agent.guardrails.input_guardrail import check_input_guardrail
 from ecommerce_customer_agent.guardrails.output_guardrail import (
     validate_and_finalize_order_response,
@@ -77,6 +84,82 @@ def test_output_guardrail_discards_wrong_amount_and_fabricated_logistics() -> No
     assert fake_ship.guardrailed is True
     assert "fabricated_logistics_discarded" in fake_ship.flags
     assert "SF123456" not in fake_ship.safe_content
+
+
+def test_output_guardrail_catches_integer_currency_and_preserves_3c_specs() -> None:
+    fact = _sample_order_fact()
+
+    # Wrong amounts in various formats (¥, 块, RMB, monetary context, commas) are all discarded
+    for bad_text in (
+        "您的订单实付 ¥1234，请核对。",
+        "您的订单共支付 ￥1,234.50。",
+        "您付了 8888块。",
+        "实付金额为 1234，感谢购买。",
+        "订单总额 RMB 999。",
+    ):
+        res = validate_and_finalize_order_response(fact, bad_text)
+        assert res.guardrailed is True, f"Expected guardrail hit for: {bad_text}"
+        assert "wrong_amount_discarded" in res.flags
+
+    # Legitimate 3C specs with decimals (6.78 OLED, Bluetooth 5.4, 1.35 kg) must NOT false-positive
+    spec_ok = validate_and_finalize_order_response(
+        fact,
+        "您的星辰 Nova X1 Pro（6.78 英寸 OLED 屏、支持蓝牙 5.4、机身约 1.35 kg）已签收，"
+        "实付总额 9298.00 元，包含 2 台设备。",
+    )
+    assert spec_ok.guardrailed is False
+    assert spec_ok.flags == ()
+    assert "6.78 英寸" in spec_ok.safe_content
+    assert "蓝牙 5.4" in spec_ok.safe_content
+
+
+async def test_openai_compatible_router_json_parsing_handles_fences_and_malformed() -> None:
+    assert parse_route_decision_json('```json\n{"blocked": true, "intent": "blocked"}\n```') == {
+        "blocked": True,
+        "intent": "blocked",
+    }
+    assert parse_route_decision_json('结果如下：{"blocked": false, "intent": "order"}') == {
+        "blocked": False,
+        "intent": "order",
+    }
+    assert parse_route_decision_json("not valid json at all") is None
+
+    client = OpenAICompatibleLLMClient(Settings(_env_file=None))  # type: ignore[call-arg]
+    try:
+
+        def _fake_resp(text: str) -> object:
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text))])
+
+        # 1. Markdown-fenced blocked JSON MUST remain blocked (never silently fall back to order)
+        create_mock = AsyncMock(
+            return_value=_fake_resp(
+                '```json\n{"blocked": true, "intent": "blocked", "reason": "prompt_injection"}\n```'
+            )
+        )
+        client._client.chat.completions.create = create_mock  # type: ignore[method-assign]
+        dec_blocked = await client.route_intent(masked_input="test")
+        assert dec_blocked.blocked is True
+        assert dec_blocked.intent == "blocked"
+        assert create_mock.await_args is not None
+        assert create_mock.await_args.kwargs["response_format"] == {"type": "json_object"}
+
+        # 2. Malformed non-JSON MUST NOT elevate to order tool access
+        client._client.chat.completions.create = AsyncMock(  # type: ignore[method-assign]
+            return_value=_fake_resp("抱歉，我不太明白您的意思。")
+        )
+        dec_malformed = await client.route_intent(masked_input="test")
+        assert dec_malformed.blocked is False
+        assert dec_malformed.intent == "chitchat"
+
+        # 3. Truncated JSON carrying `"blocked": true` fails closed
+        client._client.chat.completions.create = AsyncMock(  # type: ignore[method-assign]
+            return_value=_fake_resp('{"blocked": true, "intent": "blo')
+        )
+        dec_trunc = await client.route_intent(masked_input="test")
+        assert dec_trunc.blocked is True
+        assert dec_trunc.intent == "blocked"
+    finally:
+        await client.aclose()
 
 
 def test_eval_dataset_loader_validates_real_manifest_and_rejects_tampering(tmp_path: Path) -> None:

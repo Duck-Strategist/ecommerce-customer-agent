@@ -24,8 +24,26 @@ _FABRICATED_LOGISTICS_RE = re.compile(
 )
 _FUND_SETTLED_RE = re.compile(r"(已到账|退款已退回原支付账户|资金已打入|已原路退回到账)")
 _UNSUPPORTED_COMPENSATION_RE = re.compile(r"(额外赔偿|赠送.*优惠券|直接退还双倍|免单处理)")
-_DECIMAL_AMOUNT_RE = re.compile(r"(?<!\d)(\d+\.\d{1,2})(?!\d)")
-_YUAN_AMOUNT_RE = re.compile(r"(?<!\d)(\d+(?:\.\d{1,2})?)\s*元")
+
+_NUM_AMOUNT = r"(\d+(?:,\d{3})*(?:\.\d{1,2})?)"
+_NON_MONEY_UNIT_LOOKAHEAD = (
+    r"(?!\s*(?:英寸|寸|ghz|mhz|gb|tb|mah|w|瓦|kg|g|克|mm|cm|"
+    r"小时|分钟|秒|天|日|月|年|台|件|个|次|条|种|代|版|%))"
+)
+_CURRENCY_PREFIX_RE = re.compile(
+    rf"(?:¥|￥|RMB\s*|CNY\s*|人民币\s*){_NUM_AMOUNT}(?!\d)",
+    re.IGNORECASE,
+)
+_CURRENCY_SUFFIX_RE = re.compile(
+    rf"(?<!\d){_NUM_AMOUNT}\s*(?:元|块|人民币|RMB|CNY)\b",
+    re.IGNORECASE,
+)
+_CURRENCY_ZH_SUFFIX_RE = re.compile(rf"(?<!\d){_NUM_AMOUNT}\s*(?:元|块|人民币)")
+_MONEY_CONTEXT_RE = re.compile(
+    r"(?:金额|实付(?:款)?|应付|总额|总价|总金额|单价|小计|价格|售价|原价|支付了?|付款|付了|花费|花了|退款|退还|补差|差价|赔偿)"
+    rf"[^\n。！？；;，,0-9]{{0,8}}{_NUM_AMOUNT}(?!\d){_NON_MONEY_UNIT_LOOKAHEAD}",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,11 +97,22 @@ def _allowed_amounts_from_fact(order_fact: dict[str, Any]) -> set[Decimal]:
     return allowed
 
 
+def _extract_monetary_candidates(explanation: str) -> set[str]:
+    """Extract currency-marked or monetary-context amounts without flagging 3C specs."""
+    candidates: set[str] = set()
+    for pattern in (
+        _CURRENCY_PREFIX_RE,
+        _CURRENCY_SUFFIX_RE,
+        _CURRENCY_ZH_SUFFIX_RE,
+        _MONEY_CONTEXT_RE,
+    ):
+        for match in pattern.findall(explanation):
+            candidates.add(match.replace(",", ""))
+    return candidates
+
+
 def _explanation_has_wrong_amount(explanation: str, allowed_amounts: set[Decimal]) -> bool:
-    candidates = set(_DECIMAL_AMOUNT_RE.findall(explanation)) | set(
-        _YUAN_AMOUNT_RE.findall(explanation)
-    )
-    for token in candidates:
+    for token in _extract_monetary_candidates(explanation):
         try:
             val = Decimal(token).quantize(Decimal("0.01"))
         except Exception:

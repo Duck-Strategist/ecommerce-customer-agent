@@ -115,6 +115,7 @@ def build_order_lookup_graph(
             "proposed_tools": [],
             "tool_results": [],
             "llm_draft": "",
+            "outcome": None,
             "blocked_stage": None,
             "final_response": "",
             "guardrailed": False,

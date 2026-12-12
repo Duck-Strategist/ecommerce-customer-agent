@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
+from psycopg.rows import dict_row
+from psycopg_pool import AsyncConnectionPool
 
 from ecommerce_customer_agent import __version__
 from ecommerce_customer_agent.api.middleware import TraceAndLoggingMiddleware
@@ -17,6 +20,7 @@ from ecommerce_customer_agent.api.routes.health import router as health_router
 from ecommerce_customer_agent.api.routes.orders import router as orders_router
 from ecommerce_customer_agent.config import Settings
 from ecommerce_customer_agent.db.session import DatabaseManager
+from ecommerce_customer_agent.graph.checkpoint_schema import to_psycopg_conninfo
 from ecommerce_customer_agent.observability.context import generate_trace_id, get_trace_id
 from ecommerce_customer_agent.observability.logging import configure_logging, get_logger
 
@@ -35,9 +39,21 @@ def create_app(
         configure_logging(resolved_settings.log_level)
 
     manager = db_manager or DatabaseManager(resolved_settings)
+    checkpoint_pool: AsyncConnectionPool[Any] = AsyncConnectionPool(
+        conninfo=to_psycopg_conninfo(resolved_settings.sqlalchemy_database_url),
+        min_size=0,
+        max_size=max(2, resolved_settings.db_pool_size),
+        open=False,
+        kwargs={
+            "autocommit": True,
+            "prepare_threshold": 0,
+            "row_factory": dict_row,
+        },
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        await checkpoint_pool.open(wait=False)
         logger.info(
             "application_startup",
             app_env=resolved_settings.app_env,
@@ -46,6 +62,11 @@ def create_app(
         try:
             yield
         finally:
+            shared_llm = getattr(app.state, "_shared_llm_client", None)
+            if shared_llm is not None and hasattr(shared_llm, "aclose"):
+                await shared_llm.aclose()
+                app.state._shared_llm_client = None
+            await checkpoint_pool.close()
             await manager.dispose()
             logger.info("application_shutdown")
 
@@ -56,6 +77,8 @@ def create_app(
     )
     app.state.settings = resolved_settings
     app.state.db = manager
+    app.state.checkpoint_pool = checkpoint_pool
+    app.state._shared_llm_client = None
 
     app.add_middleware(TraceAndLoggingMiddleware)
     app.include_router(health_router)

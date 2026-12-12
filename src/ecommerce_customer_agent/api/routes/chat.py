@@ -1,12 +1,10 @@
-"""Authenticated SSE chat endpoint with thread lease, idempotency, and LangGraph (SPEC §7.1)."""
+"""Authenticated SSE chat endpoint delegating turn state & fencing to ChatTurnService."""
 
 from __future__ import annotations
 
 import asyncio
-import hmac
 import json
 import time
-import uuid
 from collections.abc import AsyncIterator, Callable
 from typing import Annotated, Any
 
@@ -14,20 +12,15 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
-from psycopg import AsyncConnection
-from psycopg.rows import dict_row
+from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import func, select, update
 
 from ecommerce_customer_agent.auth.crypto import AddressCipher
 from ecommerce_customer_agent.auth.dependencies import require_customer
 from ecommerce_customer_agent.auth.models import Principal
 from ecommerce_customer_agent.config import Settings
-from ecommerce_customer_agent.db.models.audit_log import AuditLog
-from ecommerce_customer_agent.db.models.conversation import Conversation, Message
 from ecommerce_customer_agent.db.repositories.orders import OrderRepository
 from ecommerce_customer_agent.db.session import DatabaseManager
-from ecommerce_customer_agent.graph.checkpoint_schema import to_psycopg_conninfo
 from ecommerce_customer_agent.graph.checkpointer import (
     THREAD_LEASE_CONFIG_KEY,
     FencedAsyncPostgresSaver,
@@ -42,10 +35,10 @@ from ecommerce_customer_agent.graph.order_agent import (
 from ecommerce_customer_agent.observability.context import generate_trace_id, get_trace_id
 from ecommerce_customer_agent.observability.logging import get_logger
 from ecommerce_customer_agent.observability.masking import mask_text, mask_value
-from ecommerce_customer_agent.prompts import load_prompts
-from ecommerce_customer_agent.services.conversation_service import (
-    compute_request_digest,
-    derive_turn_idempotency_key,
+from ecommerce_customer_agent.services.chat_turn_service import (
+    ChatTurnError,
+    ChatTurnService,
+    TurnExecutionOutput,
 )
 from ecommerce_customer_agent.services.order_service import OrderService
 from ecommerce_customer_agent.services.thread_lease import (
@@ -53,8 +46,6 @@ from ecommerce_customer_agent.services.thread_lease import (
     LeaseLostError,
     ThreadLease,
     ThreadLeaseManager,
-    append_fenced_audit_log,
-    assert_lease_held_in_tx,
 )
 
 logger = get_logger(__name__)
@@ -108,27 +99,21 @@ def _json_error(
 
 
 async def _has_pending_graph_interrupt(
-    app_db_url: str,
+    checkpoint_pool: AsyncConnectionPool[Any],
     thread_id: str,
 ) -> bool:
     """Check whether the latest checkpoint for ``thread_id`` has an active interrupt."""
-    async with await AsyncConnection.connect(
-        to_psycopg_conninfo(app_db_url),
-        autocommit=True,
-        prepare_threshold=0,
-        row_factory=dict_row,
-    ) as conn:
-        saver = FencedAsyncPostgresSaver(conn)
-        latest = await saver.aget_tuple({"configurable": {"thread_id": thread_id}})
-        if latest is None:
-            return False
-        channel_values = latest.checkpoint.get("channel_values", {})
-        if channel_values.get("pending_interrupt"):
-            return True
-        for _task_id, channel, _val in latest.pending_writes or []:
-            if channel == "__interrupt__":
-                return True
+    saver = FencedAsyncPostgresSaver(checkpoint_pool)
+    latest = await saver.aget_tuple({"configurable": {"thread_id": thread_id}})
+    if latest is None:
         return False
+    channel_values = latest.checkpoint.get("channel_values", {})
+    if channel_values.get("pending_interrupt"):
+        return True
+    for _task_id, channel, _val in latest.pending_writes or []:
+        if channel == "__interrupt__":
+            return True
+    return False
 
 
 def _resolve_llm_client(request: Request, settings: Settings) -> AgentLLMClient:
@@ -137,7 +122,13 @@ def _resolve_llm_client(request: Request, settings: Settings) -> AgentLLMClient:
     )
     if factory is not None:
         return factory()
-    return OpenAICompatibleLLMClient(settings)
+    shared: OpenAICompatibleLLMClient | None = getattr(
+        request.app.state, "_shared_llm_client", None
+    )
+    if shared is None:
+        shared = OpenAICompatibleLLMClient(settings)
+        request.app.state._shared_llm_client = shared
+    return shared
 
 
 def _resolve_order_service(
@@ -169,43 +160,32 @@ async def chat_stream(
     """Execute or replay an authenticated customer order-lookup turn over SSE."""
     settings: Settings = request.app.state.settings
     db_manager: DatabaseManager = request.app.state.db
+    checkpoint_pool: AsyncConnectionPool[Any] = request.app.state.checkpoint_pool
     lease_manager = _resolve_lease_manager(request, db_manager)
+    turn_service = ChatTurnService(
+        db_manager.session_factory,
+        lease_manager,
+        hmac_secret=settings.hmac_signing_secret.get_secret_value(),
+    )
     trace_id = get_trace_id() or generate_trace_id()
-    prompts = load_prompts()
     req_start = time.perf_counter()
 
     # 1. Pre-stream owner check (BEFORE acquiring any lease — M1-03)
-    async with db_manager.session_factory() as session:
-        conv_row = (
-            await session.execute(
-                select(
-                    Conversation.conversation_id,
-                    Conversation.thread_id,
-                    Conversation.status,
-                ).where(
-                    Conversation.conversation_id == body.conversation_id,
-                    Conversation.user_id == principal.user_id,
-                )
-            )
-        ).first()
-    if conv_row is None:
-        raise _json_error(
-            status.HTTP_404_NOT_FOUND,
-            code="conversation_not_found",
-            trace_id=trace_id,
-            retryable=False,
+    try:
+        conversation = await turn_service.resolve_owned_conversation(
+            principal,
+            body.conversation_id,
         )
+    except ChatTurnError as exc:
+        raise _json_error(
+            exc.status_code,
+            code=exc.code,
+            trace_id=trace_id,
+            retryable=exc.retryable,
+        ) from exc
 
-    conv_id = str(conv_row[0])
-    thread_id = str(conv_row[1])
-    conv_status = str(conv_row[2])
-
-    # Compute HMAC over raw UTF-8 bytes BEFORE masking
-    request_digest = compute_request_digest(
-        body.content,
-        settings.hmac_signing_secret.get_secret_value(),
-    )
-    masked_input = mask_text(body.content)
+    conv_id = conversation.conversation_id
+    thread_id = conversation.thread_id
 
     # 2. Acquire exclusive cross-process thread lease
     lease = await lease_manager.acquire(thread_id, operation_type="chat")
@@ -217,177 +197,42 @@ async def chat_stream(
             retryable=True,
         )
 
-    # 3. Inspect turn state, replay/conflict/pending/suspended checks BEFORE streaming.
+    # 3. Inspect turn state, replay/conflict/pending/suspended checks via ChatTurnService
     # Any pre-stream error MUST release the acquired lease.
-    replay_message: Message | None = None
-    terminal_error_code: str | None = None
-    user_message_id: str | None = None
-    suspended_wait_reply: Message | None = None
-
     try:
-        async with db_manager.session_factory() as session:
-            existing_rows = (
-                (
-                    await session.execute(
-                        select(Message).where(
-                            Message.conversation_id == conv_id,
-                            Message.client_message_id == body.client_message_id,
-                            Message.role.in_(("user", "assistant")),
-                        )
-                    )
-                )
-                .scalars()
-                .all()
-            )
-
-            existing_user = next((m for m in existing_rows if m.role == "user"), None)
-            existing_assistant = next((m for m in existing_rows if m.role == "assistant"), None)
-
-            if existing_user is not None:
-                if existing_user.request_digest is None or not hmac.compare_digest(
-                    existing_user.request_digest, request_digest
-                ):
-                    raise _json_error(
-                        status.HTTP_409_CONFLICT,
-                        code="idempotency_conflict",
-                        trace_id=trace_id,
-                        retryable=False,
-                    )
-
-                if existing_user.turn_status == "completed" and existing_assistant is not None:
-                    replay_message = existing_assistant
-                elif existing_user.turn_status == "failed":
-                    terminal_error_code = existing_user.result_code or "execution_terminal_error"
-                elif existing_assistant is not None:
-                    await assert_lease_held_in_tx(session, lease)
-                    existing_user.turn_status = "completed"
-                    existing_user.result_code = existing_assistant.result_code or "ok"
-                    await session.commit()
-                    replay_message = existing_assistant
-                else:
-                    await assert_lease_held_in_tx(session, lease)
-                    existing_user.turn_status = "running"
-                    existing_user.trace_id = trace_id
-                    await session.commit()
-                    user_message_id = existing_user.message_id
-            else:
-                # New turn: check & repair other pending turns first
-                other_pending = (
-                    (
-                        await session.execute(
-                            select(Message).where(
-                                Message.conversation_id == conv_id,
-                                Message.role == "user",
-                                Message.turn_status.in_(("running", "retryable")),
-                                Message.client_message_id != body.client_message_id,
-                            )
-                        )
-                    )
-                    .scalars()
-                    .all()
-                )
-                for pending_user in other_pending:
-                    if pending_user.client_message_id is None:
-                        raise _json_error(
-                            status.HTTP_409_CONFLICT,
-                            code="turn_pending",
-                            trace_id=trace_id,
-                            retryable=True,
-                        )
-                    pending_asst = (
-                        await session.execute(
-                            select(Message).where(
-                                Message.conversation_id == conv_id,
-                                Message.client_message_id == pending_user.client_message_id,
-                                Message.role == "assistant",
-                            )
-                        )
-                    ).scalar_one_or_none()
-                    if pending_asst is None:
-                        raise _json_error(
-                            status.HTTP_409_CONFLICT,
-                            code="turn_pending",
-                            trace_id=trace_id,
-                            retryable=True,
-                        )
-                    await assert_lease_held_in_tx(session, lease)
-                    pending_user.turn_status = "completed"
-                    pending_user.result_code = pending_asst.result_code or "repaired_completed"
-
-                # Check conversation suspended state or pending graph interrupt (SPEC §7.1)
-                is_suspended = conv_status == "awaiting_approval" or (
-                    await _has_pending_graph_interrupt(
-                        settings.sqlalchemy_database_url,
-                        thread_id,
-                    )
-                )
-                await assert_lease_held_in_tx(session, lease)
-                new_user = Message(
-                    message_id=f"msg_{uuid.uuid4().hex[:24]}",
-                    conversation_id=conv_id,
-                    role="user",
-                    content=masked_input,
-                    risk_level=None,
-                    tool_summary=None,
-                    citations=None,
-                    trace_id=trace_id,
-                    idempotency_key=derive_turn_idempotency_key(
-                        conversation_id=conv_id,
-                        client_message_id=body.client_message_id,
-                        role="user",
-                    ),
-                    client_message_id=body.client_message_id,
-                    request_digest=request_digest,
-                    turn_status="completed" if is_suspended else "running",
-                    result_code="awaiting_approval_wait" if is_suspended else None,
-                )
-                session.add(new_user)
-                if is_suspended:
-                    wait_msg = Message(
-                        message_id=f"msg_{uuid.uuid4().hex[:24]}",
-                        conversation_id=conv_id,
-                        role="assistant",
-                        content=prompts.safe_fallbacks["awaiting_approval_wait"],
-                        risk_level="high",
-                        tool_summary=None,
-                        citations=None,
-                        trace_id=trace_id,
-                        idempotency_key=derive_turn_idempotency_key(
-                            conversation_id=conv_id,
-                            client_message_id=body.client_message_id,
-                            role="assistant",
-                        ),
-                        client_message_id=body.client_message_id,
-                        request_digest=None,
-                        turn_status=None,
-                        result_code="awaiting_approval_wait",
-                    )
-                    session.add(wait_msg)
-                    suspended_wait_reply = wait_msg
-                await session.execute(
-                    update(Conversation)
-                    .where(Conversation.conversation_id == conv_id)
-                    .values(updated_at=func.clock_timestamp())
-                )
-                await session.commit()
-                user_message_id = new_user.message_id
+        early_result, turn_input = await turn_service.prepare_turn(
+            principal=principal,
+            conversation=conversation,
+            client_message_id=body.client_message_id,
+            raw_content=body.content,
+            trace_id=trace_id,
+            lease=lease,
+            has_pending_interrupt=lambda tid: _has_pending_graph_interrupt(checkpoint_pool, tid),
+        )
+    except ChatTurnError as exc:
+        await lease_manager.release(lease)
+        raise _json_error(
+            exc.status_code,
+            code=exc.code,
+            trace_id=trace_id,
+            retryable=exc.retryable,
+        ) from exc
     except Exception:
         await lease_manager.release(lease)
         raise
 
     # 4. Pre-stream terminal failure replay returns JSON error after releasing lease
-    if terminal_error_code is not None:
+    if early_result is not None and early_result.status == "failed":
         await lease_manager.release(lease)
         raise _json_error(
             status.HTTP_409_CONFLICT,
-            code=terminal_error_code,
+            code=early_result.result_code,
             trace_id=trace_id,
             retryable=False,
         )
 
     # 5. Build SSE generator (lease ownership transfers to stream generator)
     async def event_stream() -> AsyncIterator[str]:
-        nonlocal lease
         ttfs_ms: float | None = None
         ttft_ms: float | None = None
         lease_released = False
@@ -400,18 +245,19 @@ async def chat_stream(
 
         try:
             # Fast path A: Completed turn replay or suspended waiting prompt (no graph invocation)
-            prebuilt = replay_message or suspended_wait_reply
-            if prebuilt is not None:
+            if early_result is not None:
                 if not await lease_manager.verify_held(lease):
                     return
+                assert early_result.assistant_message_id is not None
+                assert early_result.content is not None
                 ttft_ms = round((time.perf_counter() - req_start) * 1000, 2)
                 yield format_sse_event(
                     "safe_response",
                     {
-                        "message_id": prebuilt.message_id,
-                        "content": prebuilt.content,
-                        "risk_level": prebuilt.risk_level or "high",
-                        "guardrailed": False,
+                        "message_id": early_result.assistant_message_id,
+                        "content": early_result.content,
+                        "risk_level": early_result.risk_level or "high",
+                        "guardrailed": early_result.guardrailed,
                     },
                 )
                 await _release_once(lease)
@@ -420,7 +266,7 @@ async def chat_stream(
                     {
                         "trace_id": trace_id,
                         "conversation_id": conv_id,
-                        "message_id": prebuilt.message_id,
+                        "message_id": early_result.assistant_message_id,
                         "status": "completed",
                         "timings": {
                             "ttfs_ms": ttfs_ms,
@@ -431,8 +277,8 @@ async def chat_stream(
                 )
                 return
 
-            # Normal path: run real guarded LangGraph order lookup under heartbeat guard
-            assert user_message_id is not None
+            # Normal path: run guarded LangGraph order lookup under heartbeat guard
+            assert turn_input is not None
             async with LeaseHeartbeatGuard(lease_manager, lease) as guard:
                 ttfs_ms = round((time.perf_counter() - req_start) * 1000, 2)
                 yield format_sse_event(
@@ -448,40 +294,34 @@ async def chat_stream(
                 cipher = AddressCipher.from_settings(settings)
 
                 async def _run_graph() -> dict[str, Any]:
-                    async with await AsyncConnection.connect(
-                        to_psycopg_conninfo(settings.sqlalchemy_database_url),
-                        autocommit=True,
-                        prepare_threshold=0,
-                        row_factory=dict_row,
-                    ) as pg_conn:
-                        saver = FencedAsyncPostgresSaver(pg_conn)
-                        graph = build_order_lookup_graph(checkpointer=saver)
-                        async with db_manager.session_factory() as order_session:
-                            order_svc = _resolve_order_service(request, order_session, cipher)
-                            config: RunnableConfig = {
-                                "configurable": {
-                                    "thread_id": thread_id,
-                                    THREAD_LEASE_CONFIG_KEY: guard.lease,
-                                    PRINCIPAL_CONFIG_KEY: principal,
-                                    ORDER_SERVICE_CONFIG_KEY: order_svc,
-                                    LLM_CLIENT_CONFIG_KEY: llm_client,
-                                }
+                    saver = FencedAsyncPostgresSaver(checkpoint_pool)
+                    graph = build_order_lookup_graph(checkpointer=saver)
+                    async with db_manager.session_factory() as order_session:
+                        order_svc = _resolve_order_service(request, order_session, cipher)
+                        config: RunnableConfig = {
+                            "configurable": {
+                                "thread_id": thread_id,
+                                THREAD_LEASE_CONFIG_KEY: guard.lease,
+                                PRINCIPAL_CONFIG_KEY: principal,
+                                ORDER_SERVICE_CONFIG_KEY: order_svc,
+                                LLM_CLIENT_CONFIG_KEY: llm_client,
                             }
-                            result_state: dict[str, Any] = await graph.ainvoke(
-                                {
-                                    "messages": [
-                                        HumanMessage(
-                                            id=f"u:{body.client_message_id}",
-                                            content=masked_input,
-                                        )
-                                    ],
-                                    "conversation_id": conv_id,
-                                    "thread_id": thread_id,
-                                    "client_message_id": body.client_message_id,
-                                },
-                                config=config,
-                            )
-                            return result_state
+                        }
+                        result_state: dict[str, Any] = await graph.ainvoke(
+                            {
+                                "messages": [
+                                    HumanMessage(
+                                        id=f"u:{body.client_message_id}",
+                                        content=turn_input.masked_content,
+                                    )
+                                ],
+                                "conversation_id": conv_id,
+                                "thread_id": thread_id,
+                                "client_message_id": body.client_message_id,
+                            },
+                            config=config,
+                        )
+                        return result_state
 
                 graph_task = asyncio.create_task(_run_graph())
                 guard.watch_task(graph_task)
@@ -498,7 +338,7 @@ async def chat_stream(
                         return
                     raise
 
-                # Optional test hook for M1-05 / M1-06 controlled pause before commit or delivery
+                # Optional test hook for M1-04 / M1-06 controlled pause before commit
                 before_commit_hook = getattr(request.app.state, "before_commit_hook", None)
                 if before_commit_hook is not None:
                     await before_commit_hook(conv_id, thread_id, guard.lease)
@@ -509,56 +349,26 @@ async def chat_stream(
                 safe_content = mask_text(str(final_state.get("final_response", "")))
                 outcome = str(final_state.get("outcome", "ok"))
                 was_guardrailed = bool(final_state.get("guardrailed", False))
-                tool_summary = mask_value(final_state.get("tool_results", []))
+                tool_results = final_state.get("tool_results", [])
 
-                # Atomically persist assistant message + completed user status + audit in short tx
-                assistant_msg_id = f"msg_{uuid.uuid4().hex[:24]}"
-                async with db_manager.session_factory() as session:
-                    await assert_lease_held_in_tx(session, guard.lease)
-                    asst_msg = Message(
-                        message_id=assistant_msg_id,
-                        conversation_id=conv_id,
-                        role="assistant",
+                committed = await turn_service.commit_completed_turn(
+                    turn_input=turn_input,
+                    output=TurnExecutionOutput(
                         content=safe_content,
                         risk_level="high",
-                        tool_summary=tool_summary,
+                        tool_summary=tool_results,
                         citations=None,
-                        trace_id=trace_id,
-                        idempotency_key=derive_turn_idempotency_key(
-                            conversation_id=conv_id,
-                            client_message_id=body.client_message_id,
-                            role="assistant",
-                        ),
-                        client_message_id=body.client_message_id,
-                        request_digest=None,
-                        turn_status=None,
                         result_code=outcome,
-                    )
-                    session.add(asst_msg)
-                    await session.execute(
-                        update(Message)
-                        .where(Message.message_id == user_message_id)
-                        .values(turn_status="completed", result_code=outcome)
-                    )
-                    await session.execute(
-                        update(Conversation)
-                        .where(Conversation.conversation_id == conv_id)
-                        .values(updated_at=func.clock_timestamp())
-                    )
-                    await append_fenced_audit_log(
-                        session,
-                        guard.lease,
-                        actor_type="agent",
-                        actor_id="order-chat-sse",
-                        action="chat_stream_completed",
-                        resource_type="conversation",
-                        resource_id=conv_id,
-                        trace_id=trace_id,
-                        detail={"outcome": outcome, "guardrailed": was_guardrailed},
-                    )
-                    await session.commit()
+                        guardrailed=was_guardrailed,
+                    ),
+                    lease=guard.lease,
+                    audit_actor_id="order-chat-sse",
+                    audit_action="chat_stream_completed",
+                )
+                assert committed.assistant_message_id is not None
+                assert committed.content is not None
 
-                # Optional test hook for M1-05 (disconnect after commit before done)
+                # Optional test hook for M1-05 (disconnect after commit) / M1-06 (takeover)
                 after_commit_hook = getattr(request.app.state, "after_commit_hook", None)
                 if after_commit_hook is not None:
                     await after_commit_hook(conv_id, thread_id, guard.lease)
@@ -577,10 +387,10 @@ async def chat_stream(
                 yield format_sse_event(
                     "safe_response",
                     {
-                        "message_id": assistant_msg_id,
-                        "content": safe_content,
+                        "message_id": committed.assistant_message_id,
+                        "content": committed.content,
                         "risk_level": "high",
-                        "guardrailed": was_guardrailed,
+                        "guardrailed": committed.guardrailed,
                     },
                 )
 
@@ -591,7 +401,7 @@ async def chat_stream(
                     {
                         "trace_id": trace_id,
                         "conversation_id": conv_id,
-                        "message_id": assistant_msg_id,
+                        "message_id": committed.assistant_message_id,
                         "status": "completed",
                         "timings": {
                             "ttfs_ms": ttfs_ms,
@@ -627,19 +437,15 @@ async def chat_stream(
             )
             # Only update turn status and emit `error` if we still hold the lease
             still_held = await lease_manager.verify_held(lease)
-            if still_held and user_message_id is not None:
+            if still_held and turn_input is not None:
                 try:
-                    async with db_manager.session_factory() as session:
-                        await assert_lease_held_in_tx(session, lease)
-                        await session.execute(
-                            update(Message)
-                            .where(
-                                Message.message_id == user_message_id,
-                                Message.turn_status == "running",
-                            )
-                            .values(turn_status="retryable", result_code="stream_error")
-                        )
-                        await session.commit()
+                    await turn_service.mark_turn_outcome(
+                        user_message_id=turn_input.user_message_id,
+                        lease=lease,
+                        turn_status="retryable",
+                        result_code="stream_error",
+                        only_if_running=True,
+                    )
                 except LeaseLostError:
                     return
                 yield format_sse_event(
@@ -663,5 +469,4 @@ async def chat_stream(
     )
 
 
-# Export AuditLog reference for clarity in type checking
-__all__ = ["AuditLog", "ChatStreamRequest", "format_sse_event", "router"]
+__all__ = ["ChatStreamRequest", "format_sse_event", "router"]

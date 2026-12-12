@@ -6,7 +6,7 @@ import asyncio
 import uuid
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from ecommerce_customer_agent.auth.crypto import AddressCipher
@@ -35,6 +35,7 @@ from ecommerce_customer_agent.services.thread_lease import (
     append_fenced_audit_log,
     assert_lease_held_in_tx,
 )
+from tests.integration._db_cleanup import cleanup_m1_test_tables
 
 
 class _ControllableExecutor:
@@ -75,26 +76,8 @@ async def _cleanup(
     conv_ids: list[str],
     thread_ids: list[str],
 ) -> None:
-    if thread_ids:
-        await migration_session.execute(
-            text("DELETE FROM thread_execution_leases WHERE thread_id = ANY(:tids)"),
-            {"tids": thread_ids},
-        )
-    if conv_ids:
-        await migration_session.execute(
-            text("DELETE FROM audit_logs WHERE resource_id = ANY(:cids)"),
-            {"cids": conv_ids},
-        )
-        await migration_session.execute(
-            text("DELETE FROM messages WHERE conversation_id = ANY(:cids)"),
-            {"cids": conv_ids},
-        )
-        await migration_session.execute(
-            text("DELETE FROM conversations WHERE conversation_id = ANY(:cids)"),
-            {"cids": conv_ids},
-        )
-    await migration_session.execute(text("DELETE FROM users WHERE user_id IN ('USER-A', 'USER-B')"))
-    await migration_session.commit()
+    del conv_ids, thread_ids
+    await cleanup_m1_test_tables(migration_session)
 
 
 async def test_pr05_same_thread_mutex_parallel_threads_and_unauthorized_rejection(

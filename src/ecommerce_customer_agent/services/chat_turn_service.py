@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -15,6 +16,7 @@ from ecommerce_customer_agent.auth.models import Principal
 from ecommerce_customer_agent.db.models.conversation import Conversation, Message
 from ecommerce_customer_agent.observability.logging import get_logger
 from ecommerce_customer_agent.observability.masking import mask_text, mask_value
+from ecommerce_customer_agent.prompts import load_prompts
 from ecommerce_customer_agent.services.conversation_service import (
     RiskLevel,
     compute_request_digest,
@@ -31,6 +33,8 @@ from ecommerce_customer_agent.services.thread_lease import (
 )
 
 logger = get_logger(__name__)
+
+InterruptChecker = Callable[[str], Awaitable[bool]]
 
 
 class ChatTurnError(Exception):
@@ -94,6 +98,15 @@ class TerminalTurnError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class OwnedConversation:
+    """Owner-verified conversation coordinates."""
+
+    conversation_id: str
+    thread_id: str
+    status: str
+
+
+@dataclass(frozen=True, slots=True)
 class TurnExecutionInput:
     """Sanitized input passed to a TurnExecutor outside any DB transaction."""
 
@@ -117,6 +130,7 @@ class TurnExecutionOutput:
     tool_summary: dict[str, Any] | list[Any] | None = None
     citations: list[dict[str, Any]] | None = None
     result_code: str = "ok"
+    guardrailed: bool = False
 
 
 class TurnExecutor(Protocol):
@@ -142,10 +156,34 @@ class TurnResult:
     status: str  # completed | failed
     result_code: str
     replayed: bool
+    guardrailed: bool = False
+
+
+def _encode_tool_summary(
+    tool_summary: dict[str, Any] | list[Any] | None,
+    *,
+    guardrailed: bool,
+) -> dict[str, Any] | list[Any] | None:
+    """Persist masked tool summary while preserving the ``guardrailed`` flag for replay."""
+    masked = mask_value(tool_summary) if tool_summary is not None else None
+    if isinstance(masked, dict):
+        return {**masked, "guardrailed": guardrailed}
+    if isinstance(masked, list):
+        return {"tools": masked, "guardrailed": guardrailed}
+    if guardrailed:
+        return {"guardrailed": True}
+    return None
+
+
+def _extract_guardrailed(tool_summary: dict[str, Any] | list[Any] | None) -> bool:
+    """Extract persisted ``guardrailed`` flag from stored ``tool_summary`` JSONB."""
+    if isinstance(tool_summary, dict):
+        return bool(tool_summary.get("guardrailed", False))
+    return False
 
 
 class ChatTurnService:
-    """Enforces owner check, thread lease, idempotent turns, and fenced short commits."""
+    """Single source of truth for owner check, lease fencing, and idempotent chat turns."""
 
     def __init__(
         self,
@@ -158,16 +196,21 @@ class ChatTurnService:
         self._lease_manager = lease_manager
         self._hmac_secret = hmac_secret
 
-    async def _resolve_owned_conversation(
+    async def resolve_owned_conversation(
         self,
         principal: Principal,
         conversation_id: str,
-    ) -> tuple[str, str]:
+    ) -> OwnedConversation:
+        """Verify ownership BEFORE acquiring any lease (SPEC §7.1 & M1-03)."""
         if principal.role != "customer":
             raise PermissionError("Only customer principals may send chat turns")
         async with self._session_factory() as session:
             result = await session.execute(
-                select(Conversation.conversation_id, Conversation.thread_id).where(
+                select(
+                    Conversation.conversation_id,
+                    Conversation.thread_id,
+                    Conversation.status,
+                ).where(
                     Conversation.conversation_id == conversation_id,
                     Conversation.user_id == principal.user_id,
                 )
@@ -175,7 +218,11 @@ class ChatTurnService:
             row = result.first()
         if row is None:
             raise ConversationNotFoundError()
-        return str(row[0]), str(row[1])
+        return OwnedConversation(
+            conversation_id=str(row[0]),
+            thread_id=str(row[1]),
+            status=str(row[2]),
+        )
 
     async def _load_turn_messages(
         self,
@@ -240,21 +287,55 @@ class ChatTurnService:
             pending_user.turn_status = "completed"
             pending_user.result_code = assistant.result_code or "repaired_completed"
 
-    async def _prepare_turn(
-        self,
+    @staticmethod
+    def _build_replay_result(
         *,
-        principal: Principal,
         conversation_id: str,
         thread_id: str,
         client_message_id: str,
+        user_msg: Message,
+        assistant_msg: Message,
+        trace_id: str,
+        replayed: bool = True,
+    ) -> TurnResult:
+        return TurnResult(
+            conversation_id=conversation_id,
+            thread_id=thread_id,
+            client_message_id=client_message_id,
+            user_message_id=user_msg.message_id,
+            assistant_message_id=assistant_msg.message_id,
+            content=assistant_msg.content,
+            risk_level=assistant_msg.risk_level,
+            tool_summary=assistant_msg.tool_summary,
+            citations=assistant_msg.citations,
+            trace_id=trace_id,
+            status="completed",
+            result_code=assistant_msg.result_code or "ok",
+            replayed=replayed,
+            guardrailed=_extract_guardrailed(assistant_msg.tool_summary),
+        )
+
+    async def prepare_turn(
+        self,
+        *,
+        principal: Principal,
+        conversation: OwnedConversation,
+        client_message_id: str,
         raw_content: str,
-        request_digest: str,
         trace_id: str,
         lease: ThreadLease,
+        has_pending_interrupt: InterruptChecker | None = None,
     ) -> tuple[TurnResult | None, TurnExecutionInput | None]:
-        """Inspect turn state and either return a replay/terminal result or persist running user."""
+        """Inspect turn state and return either a replay/wait result or a fenced execution input.
+
+        Any external/checkpoint interrupt probe runs strictly OUTSIDE SQLAlchemy transactions.
+        """
+        conversation_id = conversation.conversation_id
+        thread_id = conversation.thread_id
+        request_digest = compute_request_digest(raw_content, self._hmac_secret)
         masked_content = mask_text(raw_content)
 
+        # Phase A: Inspect existing turn rows in a short transaction
         async with self._session_factory() as session:
             user_msg, assistant_msg = await self._load_turn_messages(
                 session,
@@ -270,20 +351,13 @@ class ChatTurnService:
 
                 if user_msg.turn_status == "completed" and assistant_msg is not None:
                     return (
-                        TurnResult(
+                        self._build_replay_result(
                             conversation_id=conversation_id,
                             thread_id=thread_id,
                             client_message_id=client_message_id,
-                            user_message_id=user_msg.message_id,
-                            assistant_message_id=assistant_msg.message_id,
-                            content=assistant_msg.content,
-                            risk_level=assistant_msg.risk_level,
-                            tool_summary=assistant_msg.tool_summary,
-                            citations=assistant_msg.citations,
+                            user_msg=user_msg,
+                            assistant_msg=assistant_msg,
                             trace_id=trace_id,
-                            status="completed",
-                            result_code=assistant_msg.result_code or "ok",
-                            replayed=True,
                         ),
                         None,
                     )
@@ -315,20 +389,13 @@ class ChatTurnService:
                     user_msg.result_code = assistant_msg.result_code or "ok"
                     await session.commit()
                     return (
-                        TurnResult(
+                        self._build_replay_result(
                             conversation_id=conversation_id,
                             thread_id=thread_id,
                             client_message_id=client_message_id,
-                            user_message_id=user_msg.message_id,
-                            assistant_message_id=assistant_msg.message_id,
-                            content=assistant_msg.content,
-                            risk_level=assistant_msg.risk_level,
-                            tool_summary=assistant_msg.tool_summary,
-                            citations=assistant_msg.citations,
+                            user_msg=user_msg,
+                            assistant_msg=assistant_msg,
                             trace_id=trace_id,
-                            status="completed",
-                            result_code=assistant_msg.result_code or "ok",
-                            replayed=True,
                         ),
                         None,
                     )
@@ -353,7 +420,13 @@ class ChatTurnService:
                     ),
                 )
 
-            # Brand-new turn: check & repair any earlier pending turn first
+        # Phase B (brand-new turn): Check suspended interrupt OUTSIDE any open DB transaction
+        is_suspended = conversation.status == "awaiting_approval"
+        if not is_suspended and has_pending_interrupt is not None:
+            is_suspended = await has_pending_interrupt(thread_id)
+
+        # Phase C: Repair earlier pending turns & persist new user (and wait reply if suspended)
+        async with self._session_factory() as session:
             await self._repair_or_reject_other_pending_turns(
                 session,
                 lease,
@@ -378,10 +451,35 @@ class ChatTurnService:
                 ),
                 client_message_id=client_message_id,
                 request_digest=request_digest,
-                turn_status="running",
-                result_code=None,
+                turn_status="completed" if is_suspended else "running",
+                result_code="awaiting_approval_wait" if is_suspended else None,
             )
             session.add(new_user)
+
+            wait_msg: Message | None = None
+            if is_suspended:
+                prompts = load_prompts()
+                wait_msg = Message(
+                    message_id=f"msg_{uuid.uuid4().hex[:24]}",
+                    conversation_id=conversation_id,
+                    role="assistant",
+                    content=prompts.safe_fallbacks["awaiting_approval_wait"],
+                    risk_level="high",
+                    tool_summary=None,
+                    citations=None,
+                    trace_id=trace_id,
+                    idempotency_key=derive_turn_idempotency_key(
+                        conversation_id=conversation_id,
+                        client_message_id=client_message_id,
+                        role="assistant",
+                    ),
+                    client_message_id=client_message_id,
+                    request_digest=None,
+                    turn_status=None,
+                    result_code="awaiting_approval_wait",
+                )
+                session.add(wait_msg)
+
             await session.execute(
                 update(Conversation)
                 .where(Conversation.conversation_id == conversation_id)
@@ -389,32 +487,49 @@ class ChatTurnService:
             )
             await session.commit()
 
+        if wait_msg is not None:
             return (
-                None,
-                TurnExecutionInput(
-                    principal=principal,
+                self._build_replay_result(
                     conversation_id=conversation_id,
                     thread_id=thread_id,
                     client_message_id=client_message_id,
-                    user_message_id=new_user.message_id,
-                    masked_content=masked_content,
+                    user_msg=new_user,
+                    assistant_msg=wait_msg,
                     trace_id=trace_id,
-                    lease=lease,
-                    is_recovery_retry=False,
+                    replayed=False,
                 ),
+                None,
             )
 
-    async def _commit_completed_turn(
+        return (
+            None,
+            TurnExecutionInput(
+                principal=principal,
+                conversation_id=conversation_id,
+                thread_id=thread_id,
+                client_message_id=client_message_id,
+                user_message_id=new_user.message_id,
+                masked_content=masked_content,
+                trace_id=trace_id,
+                lease=lease,
+                is_recovery_retry=False,
+            ),
+        )
+
+    async def commit_completed_turn(
         self,
         *,
         turn_input: TurnExecutionInput,
         output: TurnExecutionOutput,
         lease: ThreadLease,
+        audit_actor_id: str = "chat-turn-service",
+        audit_action: str = "chat_turn_completed",
     ) -> TurnResult:
         """Atomically persist masked assistant message, mark user completed, and write audit."""
         masked_content = mask_text(output.content)
-        masked_tool_summary = (
-            mask_value(output.tool_summary) if output.tool_summary is not None else None
+        encoded_tool_summary = _encode_tool_summary(
+            output.tool_summary,
+            guardrailed=output.guardrailed,
         )
         masked_citations = mask_value(output.citations) if output.citations is not None else None
 
@@ -427,7 +542,7 @@ class ChatTurnService:
                 role="assistant",
                 content=masked_content,
                 risk_level=output.risk_level,
-                tool_summary=masked_tool_summary,
+                tool_summary=encoded_tool_summary,
                 citations=masked_citations,
                 trace_id=turn_input.trace_id,
                 idempotency_key=derive_turn_idempotency_key(
@@ -456,8 +571,8 @@ class ChatTurnService:
                 session,
                 lease,
                 actor_type="agent",
-                actor_id="chat-turn-service",
-                action="chat_turn_completed",
+                actor_id=audit_actor_id,
+                action=audit_action,
                 resource_type="conversation",
                 resource_id=turn_input.conversation_id,
                 trace_id=turn_input.trace_id,
@@ -465,6 +580,7 @@ class ChatTurnService:
                     "client_message_id": turn_input.client_message_id,
                     "result_code": output.result_code,
                     "risk_level": output.risk_level,
+                    "guardrailed": output.guardrailed,
                 },
             )
             await session.commit()
@@ -477,29 +593,31 @@ class ChatTurnService:
             assistant_message_id=assistant_msg.message_id,
             content=masked_content,
             risk_level=output.risk_level,
-            tool_summary=masked_tool_summary,
+            tool_summary=encoded_tool_summary,
             citations=masked_citations,
             trace_id=turn_input.trace_id,
             status="completed",
             result_code=output.result_code,
             replayed=False,
+            guardrailed=output.guardrailed,
         )
 
-    async def _mark_turn_outcome(
+    async def mark_turn_outcome(
         self,
         *,
-        turn_input: TurnExecutionInput,
+        user_message_id: str,
         lease: ThreadLease,
         turn_status: str,
         result_code: str,
+        only_if_running: bool = False,
     ) -> None:
+        """Fenced short transaction to mark a failed or retryable turn status."""
         async with self._session_factory() as session:
             await assert_lease_held_in_tx(session, lease)
-            await session.execute(
-                update(Message)
-                .where(Message.message_id == turn_input.user_message_id)
-                .values(turn_status=turn_status, result_code=result_code)
-            )
+            stmt = update(Message).where(Message.message_id == user_message_id)
+            if only_if_running:
+                stmt = stmt.where(Message.turn_status == "running")
+            await session.execute(stmt.values(turn_status=turn_status, result_code=result_code))
             await session.commit()
 
     async def execute_turn(
@@ -512,6 +630,7 @@ class ChatTurnService:
         trace_id: str,
         executor: TurnExecutor,
         lease_owner: str | None = None,
+        has_pending_interrupt: InterruptChecker | None = None,
     ) -> TurnResult:
         """Execute or replay a customer chat turn under exclusive thread lease protection."""
         if not raw_content or not raw_content.strip():
@@ -522,28 +641,26 @@ class ChatTurnService:
                 message="Message content must not be blank",
             )
 
-        conv_id, thread_id = await self._resolve_owned_conversation(principal, conversation_id)
-        request_digest = compute_request_digest(raw_content, self._hmac_secret)
+        conv = await self.resolve_owned_conversation(principal, conversation_id)
 
         lease = await self._lease_manager.acquire(
-            thread_id,
+            conv.thread_id,
             owner=lease_owner,
             operation_type="chat",
         )
         if lease is None:
-            raise ThreadBusyError(thread_id)
+            raise ThreadBusyError(conv.thread_id)
 
         try:
             async with LeaseHeartbeatGuard(self._lease_manager, lease) as guard:
-                early_result, turn_input = await self._prepare_turn(
+                early_result, turn_input = await self.prepare_turn(
                     principal=principal,
-                    conversation_id=conv_id,
-                    thread_id=thread_id,
+                    conversation=conv,
                     client_message_id=client_message_id,
                     raw_content=raw_content,
-                    request_digest=request_digest,
                     trace_id=trace_id,
                     lease=guard.lease,
+                    has_pending_interrupt=has_pending_interrupt,
                 )
                 if early_result is not None:
                     return early_result
@@ -556,26 +673,26 @@ class ChatTurnService:
                     output = await exec_task
                 except asyncio.CancelledError:
                     if guard.is_lost:
-                        raise LeaseLostError(thread_id, "cancelled_on_lease_loss") from None
+                        raise LeaseLostError(conv.thread_id, "cancelled_on_lease_loss") from None
                     raise
                 except RetryableTurnError as exc:
-                    await self._mark_turn_outcome(
-                        turn_input=turn_input,
+                    await self.mark_turn_outcome(
+                        user_message_id=turn_input.user_message_id,
                         lease=guard.lease,
                         turn_status="retryable",
                         result_code=exc.code,
                     )
                     raise
                 except TerminalTurnError as exc:
-                    await self._mark_turn_outcome(
-                        turn_input=turn_input,
+                    await self.mark_turn_outcome(
+                        user_message_id=turn_input.user_message_id,
                         lease=guard.lease,
                         turn_status="failed",
                         result_code=exc.code,
                     )
                     return TurnResult(
-                        conversation_id=conv_id,
-                        thread_id=thread_id,
+                        conversation_id=conv.conversation_id,
+                        thread_id=conv.thread_id,
                         client_message_id=client_message_id,
                         user_message_id=turn_input.user_message_id,
                         assistant_message_id=None,
@@ -590,9 +707,9 @@ class ChatTurnService:
                     )
 
                 if guard.is_lost:
-                    raise LeaseLostError(thread_id, "lost_before_commit")
+                    raise LeaseLostError(conv.thread_id, "lost_before_commit")
 
-                return await self._commit_completed_turn(
+                return await self.commit_completed_turn(
                     turn_input=turn_input,
                     output=output,
                     lease=guard.lease,

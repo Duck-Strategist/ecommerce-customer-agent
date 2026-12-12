@@ -10,11 +10,44 @@ from typing import Any, Literal, Protocol
 from openai import AsyncOpenAI
 
 from ecommerce_customer_agent.config import Settings
+from ecommerce_customer_agent.observability.logging import get_logger
 from ecommerce_customer_agent.observability.masking import mask_text, mask_value
 from ecommerce_customer_agent.prompts import load_prompts
 
+logger = get_logger(__name__)
+
 ModelTier = Literal["fast", "main"]
 _ORDER_ID_RE = re.compile(r"\b(ORD-[A-Za-z0-9_-]{1,32})\b", re.IGNORECASE)
+_CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```$", re.IGNORECASE | re.DOTALL)
+_BLOCKED_TRUE_HINT_RE = re.compile(r'"blocked"\s*:\s*true', re.IGNORECASE)
+
+
+def parse_route_decision_json(raw: str) -> dict[str, Any] | None:
+    """Robustly parse a JSON object from router LLM output (handles Markdown fences/prose)."""
+    stripped = raw.strip()
+    if not stripped:
+        return None
+    fence_match = _CODE_FENCE_RE.match(stripped)
+    candidate = fence_match.group(1).strip() if fence_match else stripped
+
+    for snippet in (candidate,):
+        try:
+            parsed = json.loads(snippet)
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            pass
+
+    start = candidate.find("{")
+    end = candidate.rfind("}")
+    if start != -1 and end > start:
+        try:
+            parsed = json.loads(candidate[start : end + 1])
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            pass
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,12 +132,17 @@ class OpenAICompatibleLLMClient:
     def recorded_payloads(self) -> list[str]:
         return list(self._recorded_payloads)
 
+    async def aclose(self) -> None:
+        """Close the underlying AsyncOpenAI HTTP client pool cleanly."""
+        await self._client.close()
+
     async def _complete_text(
         self,
         *,
         tier: ModelTier,
         system_prompt: str,
         user_content: str,
+        json_mode: bool = False,
     ) -> str:
         safe_user = mask_text(user_content)
         model = self._settings.llm_fast_model if tier == "fast" else self._settings.llm_main_model
@@ -115,14 +153,18 @@ class OpenAICompatibleLLMClient:
                 ensure_ascii=False,
             )
         )
-        resp = await self._client.chat.completions.create(
-            model=model,
-            temperature=0.0,
-            messages=[
+        request_kwargs: dict[str, Any] = {
+            "model": model,
+            "temperature": 0.0,
+            "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": safe_user},
             ],
-        )
+        }
+        if json_mode:
+            request_kwargs["response_format"] = {"type": "json_object"}
+
+        resp = await self._client.chat.completions.create(**request_kwargs)
         content = resp.choices[0].message.content or ""
         return mask_text(content.strip())
 
@@ -141,14 +183,17 @@ class OpenAICompatibleLLMClient:
             tier="fast",
             system_prompt=self._prompts.router_prompt,
             user_content=user_payload,
+            json_mode=True,
         )
-        try:
-            data = json.loads(raw)
+        data = parse_route_decision_json(raw)
+        if data is not None:
             blocked = bool(data.get("blocked", False))
-            intent = str(data.get("intent", "order"))
+            intent = str(data.get("intent", "")).strip()
             if blocked or intent == "blocked":
                 return RouteDecision(
-                    blocked=True, intent="blocked", reason=str(data.get("reason", ""))
+                    blocked=True,
+                    intent="blocked",
+                    reason=str(data.get("reason", "")),
                 )
             if intent in ("presales", "order", "after_sales", "handoff", "chitchat"):
                 return RouteDecision(
@@ -156,9 +201,22 @@ class OpenAICompatibleLLMClient:
                     intent=intent,  # type: ignore[arg-type]
                     reason=str(data.get("reason", "")),
                 )
-        except Exception:
-            pass
-        return RouteDecision(blocked=False, intent="order", reason="fallback_order")
+
+        logger.warning(
+            "route_intent_json_parse_failed",
+            model=self._settings.llm_fast_model,
+        )
+        if _BLOCKED_TRUE_HINT_RE.search(raw):
+            return RouteDecision(
+                blocked=True,
+                intent="blocked",
+                reason="malformed_json_blocked",
+            )
+        return RouteDecision(
+            blocked=False,
+            intent="chitchat",
+            reason="malformed_router_json",
+        )
 
     async def plan_order_query(
         self,
