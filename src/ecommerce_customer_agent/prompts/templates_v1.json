@@ -11,6 +11,7 @@
     "order_not_found": "未查询到对应的本人订单，请核对订单号是否正确后再试。",
     "invalid_tool_args": "抱歉，当前查询参数校验未通过，请重新提供您本人的订单号。",
     "max_hops_exceeded": "抱歉，本次查询处理步骤超出限制，请稍后重试或提供明确的订单号。",
-    "output_guardrail_fallback": "已为您核实订单权威信息，请以上述系统核验结果为准。"
+    "output_guardrail_fallback": "已为您核实订单权威信息，请以上述系统核验结果为准。",
+    "awaiting_approval_wait": "当前会话存在待审核的处理事项，请耐心等待审核结果；期间您仍可随时查看本人订单列表或新开会话咨询其他问题。"
   }
 }

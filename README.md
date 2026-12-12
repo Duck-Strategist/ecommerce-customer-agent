@@ -1,37 +1,136 @@
 # ecommerce-customer-agent
 
-电商智能客服 Agent 项目。
+面向 3C 数码自营电商的全栈 AI 客服 Agent（LangGraph 有向状态图 + PostgreSQL 16 强事务与表级租约互斥 + FastAPI SSE）。
 
-## 快速开始
+规格基线见 [docs/SPEC.md](./docs/SPEC.md)，M1 实施与验收计划见 [docs/M1_PLAN.md](./docs/M1_PLAN.md)。
 
-本项目使用 [`uv`](https://docs.astral.sh/uv/) 进行 Python 版本、虚拟环境与依赖管理。
+---
 
-### 1. 同步环境与依赖
+## 1. 环境准备（干净环境快速启动）
 
-```bash
-# 安装项目与开发依赖（会自动创建 .venv 并使用 .python-version 指定的 Python）
-uv sync
-```
-
-常用 `uv` 命令：
-- 添加运行依赖：`uv add <package>`
-- 添加开发依赖：`uv add --dev <package>`
-- 运行测试：`uv run pytest`
-- 代码检查与格式化：`uv run ruff check .` / `uv run ruff format .`
-
-### 2. 安装 Git Hooks
+本项目锁定 Python 3.12（`.python-version`）与 [`uv`](https://docs.astral.sh/uv/)，依赖 PostgreSQL 16。
 
 ```bash
+# 1. 安装项目与开发依赖
+uv sync --locked
+
+# 2. 复制环境变量模板（.env 已被 .gitignore 忽略）
+cp .env.example .env
+
+# 3. 启动本地 PostgreSQL 16（自动初始化 ecommerce_agent_test 测试库与受限角色 eca_app）
+docker compose up -d postgres
+
+# 4. 安装 Git Hooks（可选，用于提交前自动检查）
 uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
 ```
 
-### 3. 环境变量配置
+---
+
+## 2. 数据库迁移、检查点初始化与 Seed
+
+开发库（`ecommerce_agent`）与测试库（`ecommerce_agent_test`）分离；迁移由迁移角色（`eca`）执行，运行时由受限应用角色（`eca_app`）访问。
 
 ```bash
-cp .env.example .env
-# 按需填写 .env 中的配置项（.env 已被 .gitignore 忽略）
+# 1. 执行业务表 Alembic 迁移（默认使用 .env 中的 MIGRATION_DATABASE_URL）
+uv run alembic upgrade head
+
+# 2. 初始化 LangGraph PostgreSQL 检查点表并授予 eca_app 最小权限
+uv run python -c "import asyncio, os; from ecommerce_customer_agent.config import Settings; from ecommerce_customer_agent.graph.checkpoint_schema import setup_checkpoint_tables; s = Settings(); asyncio.run(setup_checkpoint_tables(s.sqlalchemy_migration_database_url, app_role=s.db_app_role))"
+
+# 3. 导入幂等 M1 合成种子（顾客 A/B、3C 商品/SKU 与多明细订单；地址加密落库）
+uv run python data/seed/m1_seed.py
 ```
 
-## 工程规范
+---
 
-详细分支策略（GitHub Flow）与提交规范（Conventional Commits）请参见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
+## 3. 启动服务与 M1 核心闭环演示
+
+```bash
+# 启动 FastAPI 服务（默认 APP_ENV=dev，仅 dev/demo 注册 Demo 身份接口）
+uv run uvicorn ecommerce_customer_agent.api.app:create_app --factory --reload --port 8000
+```
+
+### 3.1 健康检查与获取演示身份
+
+```bash
+# 健康检查（M1 仅探测 PostgreSQL；Qdrant / Langfuse 标注 disabled）
+curl -s http://127.0.0.1:8000/healthz
+
+# 查看白名单测试账号（地址已脱敏）
+curl -s http://127.0.0.1:8000/api/v1/demo/personas
+
+# 为合成顾客 A 签发短期签名 Token（默认 TTL 30 分钟）
+TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api/v1/demo/sessions \
+  -H "Content-Type: application/json" \
+  -d '{"persona_id": "customer_a"}' | python -c "import sys, json; print(json.load(sys.stdin)['access_token'])")
+```
+
+### 3.2 本人订单查询（REST）
+
+```bash
+# 列出本人订单
+curl -s http://127.0.0.1:8000/api/v1/orders \
+  -H "Authorization: Bearer $TOKEN"
+
+# 查询本人订单详情（他人订单与不存在订单均返回一致的 404 order_not_found）
+curl -s http://127.0.0.1:8000/api/v1/orders/ORD-1001 \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### 3.3 创建会话、SSE 自然语言查单、历史查询与断线重试
+
+```bash
+# 1. 创建新会话（服务端生成 conversation_id 与 thread_id 一对一映射）
+CONV_ID=$(curl -s -X POST http://127.0.0.1:8000/api/v1/conversations \
+  -H "Authorization: Bearer $TOKEN" | python -c "import sys, json; print(json.load(sys.stdin)['conversation_id'])")
+
+# 2. SSE 自然语言查单（客户端为每轮生成唯一 client_message_id）
+CMID=$(python -c "import uuid; print(uuid.uuid4())")
+curl -N -X POST http://127.0.0.1:8000/api/v1/chat/stream \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"conversation_id\": \"$CONV_ID\", \"client_message_id\": \"$CMID\", \"content\": \"ORD-1001 这单现在啥情况，我一共付了多少钱？\"}"
+
+# 3. 断线重试（沿用同一 client_message_id 与原正文直接回放原答案，不重复执行模型或查单）
+curl -N -X POST http://127.0.0.1:8000/api/v1/chat/stream \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"conversation_id\": \"$CONV_ID\", \"client_message_id\": \"$CMID\", \"content\": \"ORD-1001 这单现在啥情况，我一共付了多少钱？\"}"
+
+# 4. 读取持久化业务消息历史（脱敏展示，不依赖 LangGraph 检查点）
+curl -s http://127.0.0.1:8000/api/v1/conversations/$CONV_ID/messages \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+---
+
+## 4. 代码检查、测试与离线评测门禁
+
+所有集成测试与离线评测均强制运行在隔离的 `_test` 测试库上，严禁对开发库执行。
+
+```bash
+# 代码规范与类型检查
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy src tests evals
+
+# 独立测试库双向迁移校验
+MIGRATION_DATABASE_URL="postgresql+psycopg://eca:eca_dev_password@localhost:5432/ecommerce_agent_test" \
+  uv run alembic upgrade head && \
+MIGRATION_DATABASE_URL="postgresql+psycopg://eca:eca_dev_password@localhost:5432/ecommerce_agent_test" \
+  uv run alembic downgrade -1 && \
+MIGRATION_DATABASE_URL="postgresql+psycopg://eca:eca_dev_password@localhost:5432/ecommerce_agent_test" \
+  uv run alembic upgrade head
+
+# 运行全部单元测试与真实 PostgreSQL 16 集成测试（含 M1-01 ~ M1-08）
+uv run pytest -v
+
+# 运行 M1 确定性离线评测套件（Mock LLM 脚本回归，零真实 LLM 费用）
+uv run python evals/run_eval.py --suite all
+```
+
+---
+
+## 5. 工程规范
+
+分支策略（GitHub Flow）与提交规范（Conventional Commits）参见 [CONTRIBUTING.md](./CONTRIBUTING.md)，开发红线参见 [AGENTS.md](./AGENTS.md)。
