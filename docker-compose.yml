@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: eca-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-eca}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eca_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-ecommerce_agent}
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./scripts/postgres/init-test-db.sql:/docker-entrypoint-initdb.d/01-init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-eca} -d ${POSTGRES_DB:-ecommerce_agent}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # M2+ only: start via `docker compose --profile m2 up -d`
+  qdrant:
+    image: qdrant/qdrant:v1.13.4
+    container_name: eca-qdrant
+    profiles: ["m2"]
+    restart: unless-stopped
+    ports:
+      - "${QDRANT_HTTP_PORT:-6333}:6333"
+      - "${QDRANT_GRPC_PORT:-6334}:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333'"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pg_data:
+  qdrant_data:

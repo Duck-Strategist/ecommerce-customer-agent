@@ -16,17 +16,17 @@
   - **包管理与运行时**：锁定 Python 3.12（`.python-version`）+ `uv`（`uv sync` / `uv add` / `uv run`），禁止用 `pip`/`poetry` 绕过 `uv.lock`。
   - **存储与并发**：锁定 `PostgreSQL 16` + `SQLAlchemy 2.x (Async)` + `Alembic` + `AsyncPostgresSaver`；**严禁用 SQLite 替代 PG 跑集成测试或 CI**；互斥必须用表级租约 + PG `clock_timestamp()`，禁止长事务 Advisory Lock 与应用本地时钟裁决。
   - **模型与检索**：LLM 仅走 OpenAI 兼容协议 + 大小模型分级路由；Dense Embedding/Rerank 默认锁定 SiliconFlow（`BAAI/bge-m3` 1024d / `BAAI/bge-reranker-v2-m3`），**严禁跨模型混写同一 Qdrant Collection**；Sparse 锁定 Qdrant Native `Modifier.IDF` + `zlib.crc32`（**严禁 Python 内置 `hash()`**）。
-  - **渐进迁移**：严格按 §5.1 & §10 分里程碑建表，禁止提前迁移或查询未上线模块的表。
+  - **渐进迁移与阶段隔离**：严格按 §5.1 & §10 分里程碑交付，**M1 仅启用 PostgreSQL 与 OpenAI 兼容 LLM（CI 用 Mock LLM），暂不接入 Qdrant / SiliconFlow / DashScope / Langfuse 等 M2+/M4 外部服务**，禁止提前迁移或查询未上线模块的表。
 
 ## 2. Repo Map & Agent Engineering Standards
 
 ### 目录职责（按 `docs/SPEC.md` §9 规划；当前仅含包骨架与冒烟测试）
 - `src/ecommerce_customer_agent/`：`config.py`（Pydantic Settings）、`auth/`（Demo 白名单与签名 Token）、`db/`（ORM/Session/Alembic/Repository）、`services/`（订单/售后/租约/恢复服务）、`rag/`（Chunker/CRC32 稀疏编码/Qdrant/Rerank）、`guardrails/`（输入输出护栏/风险矩阵/`RiskEngine`）、`tools/`（强隔离工具集）、`graph/`（状态图/Router/焦点栈/三节点 HITL/受保护 Checkpointer）、`observability/`（统一 PII Masking/`structlog`/Langfuse/延迟指标）、`api/`（FastAPI & SSE）、`ui/`（独立 Streamlit 前端，严禁直连 DB/Graph）。
-- `src/ecommerce_customer_agent/prompts/`：`[TODO]` 独立存放版本化 Prompt 模板与 `low` 风险固定文案白名单（§9 暂未显式列出，待确认目录与格式）。
+- `src/ecommerce_customer_agent/prompts/`：独立存放版本化 Prompt 模板（`.yaml`/`.md`）与 `low` 风险固定文案白名单（与代码解耦）。
 - `data/`（`knowledge_base/`、`seed/`）、`evals/`（`datasets/`、`runners/`、`run_eval.py`）、`tests/`（`unit/`、`integration/`、`conftest.py`）。
 
 ### 硬性工程规范
-1. **Prompt 与代码解耦**：所有系统/节点/摘要 Prompt 统一外置在 `prompts/` 并携带版本号，禁止在业务代码硬编码长提示词；仅审定过的固定模板可走 `low` 风险分块，模板严禁拼入用户原文或模型自由文本（§6.1）。
+1. **Prompt 与代码解耦**：所有系统/节点/摘要 Prompt 统一以版本化 `.yaml`/`.md` 形式外置在 `prompts/`，禁止在业务代码硬编码长提示词；仅审定过的固定模板可走 `low` 风险分块，模板严禁拼入用户原文或模型自由文本（§6.1）。
 2. **Tool 契约与身份隔离**：每个 Tool 必须具备完整类型注解、清晰 Docstring、Pydantic 入参校验与结构化返回（统一含 `ok`、`error_code`、`summary`/`data`，禁止向模型透出原始异常栈）；身份仅从服务端验签的 `Principal`/`RunnableConfig` 注入，**模型传入的 `user_id`/`role` 一律拒绝**；子 Agent 仅绑定 §3.3 最小工具集。
 3. **写操作幂等、风控与事务边界**：金额一律 `Decimal` + `NUMERIC(12,2)`，时间一律 `timestamptz`（签收日按 `Asia/Shanghai` 折算）；改址与售后严格遵循“预检 → `user_confirmations` 二次确认（稳定 `action_id` + HMAC 快照）→ 重查最新库数据与权威 `RiskEngine`”主序（§5.3、§6.1）；遵守 §5.2 Tx-1~Tx-3 短事务边界（事务内禁止等待 LLM/外部 IO），业务与 Checkpoint 写入须在同一事务内锁行校验 `thread_execution_leases`；`wait_approval_node` 必须纯无副作用。
 4. **输出分级与资金语义**：默认按 `high` 风险全量缓冲校验后发送，每轮仅发 `safe_response` 或 `token` 之一，关键业务字段由服务端按 `tool_facts` 渲染；**严禁宣称真实资金已到账**（`approved`/`processing` 仅为模拟处理，§5.2）。
@@ -40,7 +40,7 @@
 - 在业务代码硬编码密钥/Prompt，或在稀疏检索中使用受 `PYTHONHASHSEED` 影响的内置 `hash()`。
 - 通过删改断言、切回 SQLite、跳过租约/鉴权校验或放宽风控门槛让测试“假通过”。
 - 在 `wait_approval_node` 产生写库/生成 ID 等重放副作用，或跳过二次确认与权威 `RiskEngine` 建单。
-- 在 `APP_ENV=prod` 暴露 `/api/v1/demo/*`，或让基础设施恢复故障自动创建业务转人工工单（§6.2）。
+- 在 `APP_ENV=prod` 暴露 `/api/v1/demo/*`、在 M1 引入 M2+/M4 外部服务依赖（Qdrant/Embedding/Rerank/Langfuse），或让基础设施恢复故障自动创建业务转人工工单（§6.2）。
 
 ### ASK（必须暂停并向用户确认）
 - 新增/升级第三方依赖（`pyproject.toml`）或切换 LLM / Embedding / Rerank Provider（如 SiliconFlow ↔ DashScope）。
@@ -65,7 +65,7 @@ uv run ruff format --check .
 # 单元测试（已有冒烟测试；随里程碑扩展至 tests/unit）
 uv run pytest
 
-# 静态类型检查 [TODO: 尚未在 pyproject.toml 配置 mypy/pyright，请确认选型]
+# 静态类型检查（已配置于 pyproject.toml & .github/workflows/ci.yml）
 uv run mypy src tests
 
 # Alembic 双向迁移与真实 PostgreSQL 集成测试 [TODO: M1 引入 Alembic 与 PG 容器后启用]

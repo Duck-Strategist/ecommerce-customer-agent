@@ -3,7 +3,7 @@ name = "ecommerce-customer-agent"
 version = "0.1.0"
 description = "E-commerce customer service AI agent"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = []
 
 [dependency-groups]
@@ -12,6 +12,7 @@ dev = [
   "ruff>=0.9.0",
   "pre-commit>=4.0.0",
   "commitizen>=4.0.0",
+  "mypy>=2.4.1",
 ]
 
 [build-system]
@@ -29,6 +30,17 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 ignore = []
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "src"
+warn_return_any = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
