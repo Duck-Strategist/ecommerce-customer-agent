@@ -26,6 +26,7 @@ _SECRET_KEY_SUBSTRINGS = (
     "passwd",
     "token",
     "private_key",
+    "encryption_key",
     "credential",
     "id_card",
     "id_number",

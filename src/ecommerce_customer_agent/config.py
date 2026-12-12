@@ -65,9 +65,16 @@ class Settings(BaseSettings):
     auth_token_secret: SecretStr = Field(
         default=SecretStr("replace_with_random_32_byte_hex_token_secret")
     )
+    auth_token_ttl_seconds: int = Field(default=1800, ge=60, le=86400)
     hmac_signing_secret: SecretStr = Field(
         default=SecretStr("replace_with_random_32_byte_hex_hmac_secret")
     )
+    # Dedicated Fernet key for decryptable encrypted storage of restricted addresses
+    address_encryption_key: SecretStr = Field(
+        default=SecretStr("MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+    )
+    # Formal identity provider issuer (required in APP_ENV=prod; unset in dev/demo)
+    prod_auth_issuer: str | None = None
 
     @field_validator("log_level")
     @classmethod

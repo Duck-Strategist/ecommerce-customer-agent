@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 from ecommerce_customer_agent import __version__
 from ecommerce_customer_agent.api.middleware import TraceAndLoggingMiddleware
+from ecommerce_customer_agent.api.routes.demo_auth import router as demo_auth_router
 from ecommerce_customer_agent.api.routes.health import router as health_router
 from ecommerce_customer_agent.config import Settings
 from ecommerce_customer_agent.db.session import DatabaseManager
@@ -55,6 +56,8 @@ def create_app(
 
     app.add_middleware(TraceAndLoggingMiddleware)
     app.include_router(health_router)
+    if resolved_settings.app_env in ("dev", "demo"):
+        app.include_router(demo_auth_router)
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
