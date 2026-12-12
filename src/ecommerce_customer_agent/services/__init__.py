@@ -1,5 +1,18 @@
 """Business service layer package."""
 
+from ecommerce_customer_agent.services.chat_turn_service import (
+    ChatTurnError,
+    ChatTurnService,
+    ConversationNotFoundError,
+    IdempotencyConflictError,
+    RetryableTurnError,
+    TerminalTurnError,
+    TurnExecutionInput,
+    TurnExecutionOutput,
+    TurnExecutor,
+    TurnPendingError,
+    TurnResult,
+)
 from ecommerce_customer_agent.services.conversation_service import (
     ConversationDTO,
     ConversationHistoryDTO,
@@ -14,16 +27,45 @@ from ecommerce_customer_agent.services.order_service import (
     OrderItemDTO,
     OrderService,
 )
+from ecommerce_customer_agent.services.thread_lease import (
+    LeaseError,
+    LeaseHeartbeatGuard,
+    LeaseLostError,
+    ThreadBusyError,
+    ThreadLease,
+    ThreadLeaseManager,
+    append_fenced_audit_log,
+    assert_lease_held_in_tx,
+)
 
 __all__ = [
+    "ChatTurnError",
+    "ChatTurnService",
     "ConversationDTO",
     "ConversationHistoryDTO",
+    "ConversationNotFoundError",
     "ConversationService",
+    "IdempotencyConflictError",
+    "LeaseError",
+    "LeaseHeartbeatGuard",
+    "LeaseLostError",
     "MessageDTO",
     "OrderCapabilities",
     "OrderDetailDTO",
     "OrderItemDTO",
     "OrderService",
+    "RetryableTurnError",
+    "TerminalTurnError",
+    "ThreadBusyError",
+    "ThreadLease",
+    "ThreadLeaseManager",
+    "TurnExecutionInput",
+    "TurnExecutionOutput",
+    "TurnExecutor",
+    "TurnPendingError",
+    "TurnResult",
+    "append_fenced_audit_log",
+    "assert_lease_held_in_tx",
     "compute_request_digest",
     "derive_turn_idempotency_key",
 ]

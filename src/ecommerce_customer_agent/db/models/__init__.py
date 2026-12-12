@@ -2,6 +2,7 @@
 
 from ecommerce_customer_agent.db.models.audit_log import AuditLog
 from ecommerce_customer_agent.db.models.conversation import Conversation, Message
+from ecommerce_customer_agent.db.models.lease import ThreadExecutionLease
 from ecommerce_customer_agent.db.models.order import Order, OrderItem, Product, ProductSku
 from ecommerce_customer_agent.db.models.user import User
 
@@ -13,5 +14,6 @@ __all__ = [
     "OrderItem",
     "Product",
     "ProductSku",
+    "ThreadExecutionLease",
     "User",
 ]
