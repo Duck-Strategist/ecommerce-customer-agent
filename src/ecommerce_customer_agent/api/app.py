@@ -1,0 +1,77 @@
+"""FastAPI application factory and lifecycle management."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request, status
+from fastapi.responses import JSONResponse
+
+from ecommerce_customer_agent import __version__
+from ecommerce_customer_agent.api.middleware import TraceAndLoggingMiddleware
+from ecommerce_customer_agent.api.routes.health import router as health_router
+from ecommerce_customer_agent.config import Settings
+from ecommerce_customer_agent.db.session import DatabaseManager
+from ecommerce_customer_agent.observability.context import generate_trace_id, get_trace_id
+from ecommerce_customer_agent.observability.logging import configure_logging, get_logger
+
+logger = get_logger(__name__)
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    db_manager: DatabaseManager | None = None,
+    configure_log: bool = True,
+) -> FastAPI:
+    """Create and wire the FastAPI application instance."""
+    resolved_settings = settings or Settings()
+    if configure_log:
+        configure_logging(resolved_settings.log_level)
+
+    manager = db_manager or DatabaseManager(resolved_settings)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        logger.info(
+            "application_startup",
+            app_env=resolved_settings.app_env,
+            version=__version__,
+        )
+        try:
+            yield
+        finally:
+            await manager.dispose()
+            logger.info("application_shutdown")
+
+    app = FastAPI(
+        title="Ecommerce Customer Agent API",
+        version=__version__,
+        lifespan=lifespan,
+    )
+    app.state.settings = resolved_settings
+    app.state.db = manager
+
+    app.add_middleware(TraceAndLoggingMiddleware)
+    app.include_router(health_router)
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        trace_id = get_trace_id() or generate_trace_id()
+        logger.error(
+            "unhandled_application_exception",
+            path=request.url.path,
+            trace_id=trace_id,
+            exc_info=(type(exc), exc, exc.__traceback__),
+        )
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={
+                "code": "internal_error",
+                "trace_id": trace_id,
+                "retryable": False,
+            },
+        )
+
+    return app

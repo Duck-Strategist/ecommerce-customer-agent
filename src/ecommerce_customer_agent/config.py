@@ -1,0 +1,107 @@
+"""Application configuration using Pydantic Settings."""
+
+from __future__ import annotations
+
+import re
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_PG_IDENTIFIER_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
+
+
+def normalize_database_url(url: str) -> str:
+    """Normalize PostgreSQL URLs to SQLAlchemy psycopg 3 async/sync dialect.
+
+    Preserves compatibility with legacy ``postgresql+asyncpg://`` URLs in
+    existing ``.env`` files while locking the runtime driver to psycopg 3.
+    """
+    stripped = url.strip()
+    if stripped.startswith("postgresql+asyncpg://"):
+        return "postgresql+psycopg://" + stripped.removeprefix("postgresql+asyncpg://")
+    if stripped.startswith("postgresql://"):
+        return "postgresql+psycopg://" + stripped.removeprefix("postgresql://")
+    if stripped.startswith("postgres://"):
+        return "postgresql+psycopg://" + stripped.removeprefix("postgres://")
+    return stripped
+
+
+class Settings(BaseSettings):
+    """Runtime settings for ecommerce-customer-agent (M1 baseline)."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    # Runtime
+    app_env: Literal["dev", "demo", "prod"] = "dev"
+    log_level: str = "INFO"
+
+    # PostgreSQL 16 (role separation: application role vs migration role)
+    database_url: SecretStr = Field(
+        default=SecretStr(
+            "postgresql+psycopg://eca_app:eca_app_dev_password@localhost:5432/ecommerce_agent"
+        )
+    )
+    migration_database_url: SecretStr | None = None
+    db_app_role: str = "eca_app"
+    db_pool_size: int = Field(default=5, ge=1, le=100)
+    db_max_overflow: int = Field(default=10, ge=0, le=100)
+    db_pool_timeout: float = Field(default=10.0, gt=0.0)
+    db_healthcheck_timeout: float = Field(default=3.0, gt=0.0)
+
+    # OpenAI-compatible LLM (M1; CI uses Mock LLM)
+    llm_base_url: str = "https://api.deepseek.com/v1"
+    llm_api_key: SecretStr = Field(default=SecretStr("replace_with_your_llm_api_key"))
+    llm_fast_model: str = "deepseek-chat"
+    llm_main_model: str = "deepseek-chat"
+
+    # Auth & Security Secrets (local placeholders only)
+    auth_token_secret: SecretStr = Field(
+        default=SecretStr("replace_with_random_32_byte_hex_token_secret")
+    )
+    hmac_signing_secret: SecretStr = Field(
+        default=SecretStr("replace_with_random_32_byte_hex_hmac_secret")
+    )
+
+    @field_validator("log_level")
+    @classmethod
+    def _normalize_log_level(cls, value: str) -> str:
+        normalized = value.strip().upper()
+        allowed = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+        if normalized not in allowed:
+            raise ValueError(f"Unsupported LOG_LEVEL: {value!r}")
+        return normalized
+
+    @field_validator("db_app_role")
+    @classmethod
+    def _validate_db_app_role(cls, value: str) -> str:
+        if not _PG_IDENTIFIER_RE.match(value):
+            raise ValueError("db_app_role must be a valid lowercase PostgreSQL identifier")
+        return value
+
+    @property
+    def sqlalchemy_database_url(self) -> str:
+        """Normalized SQLAlchemy URL for the application runtime role."""
+        return normalize_database_url(self.database_url.get_secret_value())
+
+    @property
+    def sqlalchemy_migration_database_url(self) -> str:
+        """Normalized SQLAlchemy URL for Alembic migrations."""
+        source = (
+            self.migration_database_url.get_secret_value()
+            if self.migration_database_url is not None
+            else self.database_url.get_secret_value()
+        )
+        return normalize_database_url(source)
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached application settings."""
+    return Settings()

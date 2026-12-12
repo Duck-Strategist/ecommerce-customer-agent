@@ -1,0 +1,17 @@
+"""Database layer: declarative base, ORM models, and async session management."""
+
+from ecommerce_customer_agent.db.base import Base
+from ecommerce_customer_agent.db.models.audit_log import AuditLog
+from ecommerce_customer_agent.db.session import (
+    DatabaseManager,
+    create_async_db_engine,
+    create_session_factory,
+)
+
+__all__ = [
+    "AuditLog",
+    "Base",
+    "DatabaseManager",
+    "create_async_db_engine",
+    "create_session_factory",
+]
