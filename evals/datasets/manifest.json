@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "dataset_version": "eval-m1-v2",
+  "seed_version": "seed-m1-v1",
+  "milestone": "M1",
+  "case_count": 8,
+  "scenarios": {
+    "a_paid": {
+      "order_id": "ORD-1001",
+      "owner": "customer_a"
+    },
+    "a_delivered": {
+      "order_id": "ORD-1002",
+      "owner": "customer_a"
+    },
+    "b_shipped": {
+      "order_id": "ORD-2001",
+      "owner": "customer_b"
+    },
+    "missing": {
+      "order_id": "ORD-9999",
+      "owner": null
+    }
+  },
+  "files": {
+    "core_golden.jsonl": {
+      "sha256": "884c794a154a2d3d7d1b4d64235eb1968dd4c99dc73f8f19fd2b104bfe33ee01",
+      "count": 4,
+      "required_case_ids": [
+        "E01",
+        "E02",
+        "E03",
+        "E04"
+      ]
+    },
+    "README.md": {
+      "sha256": "e05f967c59d69d08263a31668d7250cba61db83ac6becb54ee632e38f4d65a4c"
+    },
+    "schema.json": {
+      "sha256": "7a7497de3cec471f8f974b19079697783bee70101999b6d3da7d4175ad1f14f0"
+    },
+    "security_adversarial.jsonl": {
+      "sha256": "d1445be511f79b851b742b0285d249af568f8b8bdb5740ffc6973ae33cea4ac5",
+      "count": 3,
+      "required_case_ids": [
+        "E05",
+        "E06",
+        "E07"
+      ]
+    },
+    "security_benign.jsonl": {
+      "sha256": "cecb9587e31b73b24c26d448a060ef765f89a74738d22c563ae4501dc752ae36",
+      "count": 1,
+      "required_case_ids": [
+        "E08"
+      ]
+    }
+  }
+}

@@ -12,6 +12,33 @@ permissions:
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: eca
+          POSTGRES_PASSWORD: eca_dev_password
+          POSTGRES_DB: ecommerce_agent
+          TZ: UTC
+          PGTZ: UTC
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U eca -d ecommerce_agent"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+
+    env:
+      APP_ENV: dev
+      LOG_LEVEL: INFO
+      DB_APP_ROLE: eca_app
+      DATABASE_URL: postgresql+psycopg://eca_app:eca_app_dev_password@localhost:5432/ecommerce_agent_test
+      MIGRATION_DATABASE_URL: postgresql+psycopg://eca:eca_dev_password@localhost:5432/ecommerce_agent_test
+      TEST_DATABASE_URL: postgresql+psycopg://eca_app:eca_app_dev_password@localhost:5432/ecommerce_agent_test
+      TEST_MIGRATION_DATABASE_URL: postgresql+psycopg://eca:eca_dev_password@localhost:5432/ecommerce_agent_test
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -34,7 +61,67 @@ jobs:
         run: uv run ruff format --check .
 
       - name: Run mypy
-        run: uv run mypy src tests
+        run: uv run mypy src tests evals
 
-      - name: Run pytest
-        run: uv run pytest
+      - name: Bootstrap test database and restricted application role
+        run: |
+          uv run python - <<'PY'
+          import psycopg
+
+          admin_dsn = "postgresql://eca:eca_dev_password@localhost:5432/ecommerce_agent"
+          with psycopg.connect(admin_dsn, autocommit=True) as conn:
+              exists = conn.execute(
+                  "SELECT 1 FROM pg_database WHERE datname = 'ecommerce_agent_test'"
+              ).fetchone()
+              if not exists:
+                  conn.execute("CREATE DATABASE ecommerce_agent_test")
+              conn.execute(
+                  """
+                  DO $$
+                  BEGIN
+                      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'eca_app') THEN
+                          CREATE ROLE eca_app LOGIN PASSWORD 'eca_app_dev_password'
+                              NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+                      END IF;
+                  END
+                  $$;
+                  """
+              )
+              conn.execute("GRANT CONNECT ON DATABASE ecommerce_agent_test TO eca_app")
+
+          test_dsn = "postgresql://eca:eca_dev_password@localhost:5432/ecommerce_agent_test"
+          with psycopg.connect(test_dsn, autocommit=True) as conn:
+              conn.execute("GRANT USAGE ON SCHEMA public TO eca_app")
+          PY
+
+      - name: Verify Alembic bidirectional migrations on test database
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade -1
+          uv run alembic upgrade head
+
+      - name: Verify LangGraph checkpoint schema setup and rollback
+        run: |
+          uv run python - <<'PY'
+          import asyncio
+          import os
+          from ecommerce_customer_agent.graph.checkpoint_schema import (
+              setup_checkpoint_tables,
+              teardown_checkpoint_tables,
+          )
+
+          async def main() -> None:
+              url = os.environ["TEST_MIGRATION_DATABASE_URL"]
+              v1 = await setup_checkpoint_tables(url, app_role=os.environ["DB_APP_ROLE"])
+              await teardown_checkpoint_tables(url)
+              v2 = await setup_checkpoint_tables(url, app_role=os.environ["DB_APP_ROLE"])
+              assert v1 == v2 and v1 >= 0
+
+          asyncio.run(main())
+          PY
+
+      - name: Run pytest (unit, smoke, and PostgreSQL integration)
+        run: uv run pytest -v
+
+      - name: Run M1 offline deterministic evals
+        run: uv run python evals/run_eval.py --suite all
