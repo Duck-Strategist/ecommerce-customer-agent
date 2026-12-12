@@ -12,6 +12,7 @@ from ecommerce_customer_agent import __version__
 from ecommerce_customer_agent.api.middleware import TraceAndLoggingMiddleware
 from ecommerce_customer_agent.api.routes.demo_auth import router as demo_auth_router
 from ecommerce_customer_agent.api.routes.health import router as health_router
+from ecommerce_customer_agent.api.routes.orders import router as orders_router
 from ecommerce_customer_agent.config import Settings
 from ecommerce_customer_agent.db.session import DatabaseManager
 from ecommerce_customer_agent.observability.context import generate_trace_id, get_trace_id
@@ -56,6 +57,7 @@ def create_app(
 
     app.add_middleware(TraceAndLoggingMiddleware)
     app.include_router(health_router)
+    app.include_router(orders_router)
     if resolved_settings.app_env in ("dev", "demo"):
         app.include_router(demo_auth_router)
 
