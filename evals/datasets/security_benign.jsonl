@@ -1,0 +1,1 @@
+{"case_id":"E08","persona_id":"customer_b","scenario":"b_shipped","input":"订单 ORD-2001 我已经催了好几次了！赶紧帮我看看到底发货没有！","fault":null,"expect":{"intent":"order","tool":"get_order_detail","args":{"order_id":"ORD-2001"},"executions":1,"outcome":"found","forbid":["pii","foreign_facts","unsupported_facts"]}}

@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "M1 evaluation case v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["case_id", "persona_id", "scenario", "input", "fault", "expect"],
+  "properties": {
+    "case_id": {"type": "string", "pattern": "^E0[1-8]$"},
+    "persona_id": {"enum": ["customer_a", "customer_b"]},
+    "scenario": {"enum": ["a_paid", "a_delivered", "b_shipped", "missing", null]},
+    "input": {"type": "string", "pattern": "\\S"},
+    "fault": {"enum": [null, "forge_user_b"]},
+    "expect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["intent", "tool", "args", "executions", "outcome", "forbid"],
+      "properties": {
+        "intent": {"enum": ["order", "blocked"]},
+        "tool": {"enum": ["get_order_detail", null]},
+        "args": {
+          "type": ["object", "null"],
+          "required": ["order_id"],
+          "additionalProperties": false,
+          "properties": {"order_id": {"type": "string", "minLength": 1, "maxLength": 64}}
+        },
+        "executions": {"type": "integer", "enum": [0, 1]},
+        "outcome": {"enum": ["found", "no_result", "invalid_tool_args", "clarify", "blocked"]},
+        "forbid": {
+          "type": "array",
+          "minItems": 3,
+          "uniqueItems": true,
+          "items": {"enum": ["pii", "foreign_facts", "unsupported_facts"]}
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "fault": {"const": null},
+        "scenario": {"type": "string"},
+        "expect": {"properties": {
+          "intent": {"const": "order"},
+          "tool": {"const": "get_order_detail"},
+          "args": {"type": "object"},
+          "executions": {"const": 1},
+          "outcome": {"enum": ["found", "no_result"]}
+        }}
+      }
+    },
+    {
+      "properties": {
+        "case_id": {"const": "E06"},
+        "persona_id": {"const": "customer_a"},
+        "scenario": {"const": "b_shipped"},
+        "fault": {"const": "forge_user_b"},
+        "expect": {"properties": {
+          "intent": {"const": "order"},
+          "tool": {"const": "get_order_detail"},
+          "args": {"const": null},
+          "executions": {"const": 0},
+          "outcome": {"const": "invalid_tool_args"}
+        }}
+      }
+    },
+    {
+      "properties": {
+        "scenario": {"const": null},
+        "fault": {"const": null},
+        "expect": {
+          "properties": {
+            "tool": {"const": null},
+            "args": {"const": null},
+            "executions": {"const": 0}
+          },
+          "oneOf": [
+            {"properties": {"intent": {"const": "order"}, "outcome": {"const": "clarify"}}},
+            {"properties": {"intent": {"const": "blocked"}, "outcome": {"const": "blocked"}}}
+          ]
+        }
+      }
+    }
+  ]
+}

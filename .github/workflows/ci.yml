@@ -122,3 +122,6 @@ jobs:
 
       - name: Run pytest (unit, smoke, and PostgreSQL integration)
         run: uv run pytest -v
+
+      - name: Run M1 offline deterministic evals
+        run: uv run python evals/run_eval.py --suite all
