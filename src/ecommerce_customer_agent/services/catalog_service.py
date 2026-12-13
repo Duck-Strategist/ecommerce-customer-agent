@@ -234,8 +234,12 @@ class CatalogService:
                 canonical[key] = value
         return canonical
 
-    async def get_product_by_query(self, query: str) -> ProductQueryResultDTO:
-        """Resolve a product query into exact, ambiguous, or not_found."""
+    def _resolve_query_in_products(
+        self,
+        products: Sequence[Product],
+        query: str,
+    ) -> ProductQueryResultDTO:
+        """Resolve a product query against a pre-fetched product collection."""
         normalized_display = normalize_display_query(query)
         query_key = normalize_match_key(normalized_display)
         if not query_key:
@@ -245,8 +249,6 @@ class CatalogService:
                 product=None,
                 candidates=[],
             )
-
-        products = await self._repository.list_all_products()
 
         exact_matches = [p for p in products if self._is_exact_match(p, query_key)]
         if len(exact_matches) == 1:
@@ -316,21 +318,35 @@ class CatalogService:
             candidates=[],
         )
 
+    async def get_product_by_query(self, query: str) -> ProductQueryResultDTO:
+        """Resolve a product query into exact, ambiguous, or not_found."""
+        normalized_display = normalize_display_query(query)
+        if not normalize_match_key(normalized_display):
+            return ProductQueryResultDTO(
+                status="not_found",
+                normalized_query="",
+                product=None,
+                candidates=[],
+            )
+        products = await self._repository.list_all_products()
+        return self._resolve_query_in_products(products, normalized_display)
+
     async def compare_products(self, queries: Sequence[str]) -> ProductComparisonDTO:
         """Compare 2+ products by aligning specs under identical units and Decimal prices.
 
         Missing attributes on any compared model are explicitly represented as ``None``.
         """
+        normalized_queries = [normalize_display_query(q) for q in queries]
+        non_empty_queries = [q for q in normalized_queries if q]
+        products = await self._repository.list_all_products() if non_empty_queries else []
+
         resolved_models: list[ProductDTO] = []
         seen_product_ids: set[str] = set()
         missing_queries: list[str] = []
         ambiguous_queries: dict[str, list[str]] = {}
 
-        for raw_query in queries:
-            display = normalize_display_query(raw_query)
-            if not display:
-                continue
-            lookup = await self.get_product_by_query(display)
+        for display in non_empty_queries:
+            lookup = self._resolve_query_in_products(products, display)
             if lookup.status == "exact" and lookup.product is not None:
                 if lookup.product.product_id not in seen_product_ids:
                     seen_product_ids.add(lookup.product.product_id)

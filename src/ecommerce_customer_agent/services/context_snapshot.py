@@ -209,6 +209,8 @@ class ContextSnapshotService:
         force_refresh: bool = False,
     ) -> str:
         """Return ``existing_snapshot`` if already populated, or load/refresh from PG."""
+        if principal.role != "customer":
+            raise PermissionError("Only customer principals may load personal context snapshots")
         if existing_snapshot.strip() and not force_refresh:
             return existing_snapshot
         snapshot = await self.build_snapshot(principal)

@@ -200,6 +200,8 @@ async def test_compare_products_aligns_units_and_leaves_missing_attrs_none() -> 
     price_ranges = result.data["price_ranges"]
     assert Decimal(price_ranges["NOVA-X1-PRO"]["min_price"]) == Decimal("4299.00")
     assert Decimal(price_ranges["NOVA-X1-AIR"]["min_price"]) == Decimal("3299.00")
+    # Single catalog fetch per compare_products invocation
+    assert repo.call_count == 1
 
 
 async def test_compare_products_converts_compatible_units_to_same_unit() -> None:

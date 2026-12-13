@@ -182,6 +182,20 @@ async def test_load_or_refresh_reuses_existing_snapshot_unless_forced() -> None:
     assert repo.profile_calls == 2
 
 
+async def test_load_or_refresh_rejects_reviewer_even_with_cached_snapshot() -> None:
+    repo = _make_fake_repo()
+    service = ContextSnapshotService(repo)
+    reviewer = Principal(user_id="REV-01", role="reviewer", scope="demo-store")
+
+    with pytest.raises(PermissionError):
+        await service.load_or_refresh(
+            reviewer,
+            existing_snapshot="会员等级：standard；历史购买型号：NOVA-X1-PRO。",
+        )
+    assert repo.profile_calls == 0
+    assert repo.items_calls == 0
+
+
 async def test_resolve_target_model_disambiguation_precedence() -> None:
     repo = _make_fake_repo()
     service = ContextSnapshotService(repo)
