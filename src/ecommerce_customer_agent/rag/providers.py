@@ -1,4 +1,4 @@
-"""Dense embedding and rerank provider abstractions and SiliconFlow adapters (SPEC §4.2)."""
+"""Dense embedding and rerank provider abstractions and DashScope adapters (SPEC §4.2)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,13 @@ from typing import Any, Protocol, TypeGuard, runtime_checkable
 import httpx
 from pydantic import SecretStr
 
-from ecommerce_customer_agent.config import Settings
+from ecommerce_customer_agent.config import (
+    DASHSCOPE_BASE_URL,
+    EMBEDDING_MODEL,
+    RERANK_MODEL,
+    Settings,
+    dashscope_base_url,
+)
 from ecommerce_customer_agent.observability.masking import REDACTED, mask_text
 
 _MAX_ERROR_DETAIL_LEN = 300
@@ -162,8 +168,8 @@ class RerankProvider(Protocol):
     async def aclose(self) -> None: ...
 
 
-class _SiliconFlowHTTPBase:
-    """Shared async HTTP transport and safe error handling for SiliconFlow APIs."""
+class _DashScopeHTTPBase:
+    """Shared async HTTP transport and safe error handling for DashScope APIs."""
 
     def __init__(
         self,
@@ -173,9 +179,7 @@ class _SiliconFlowHTTPBase:
         timeout: float = 15.0,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
-        normalized_url = base_url.strip().rstrip("/")
-        if not normalized_url:
-            raise ValueError("base_url must not be empty")
+        normalized_url = dashscope_base_url(base_url)
         if timeout <= 0:
             raise ValueError("timeout must be positive")
         self._base_url = normalized_url
@@ -193,7 +197,7 @@ class _SiliconFlowHTTPBase:
 
     @property
     def provider_name(self) -> str:
-        return "siliconflow"
+        return "dashscope"
 
     def _secret_values(self) -> tuple[str, ...]:
         raw = self._api_key.get_secret_value()
@@ -206,24 +210,27 @@ class _SiliconFlowHTTPBase:
         }
 
     async def _post_json(self, path: str, payload: dict[str, Any]) -> Any:
-        url = f"{self._base_url}/{path.lstrip('/')}"
+        # The rerank API is a sibling of compatible-mode, not a chat subpath.
+        origin = self._base_url.removesuffix("/compatible-mode/v1")
+        url = f"{origin}{path}"
         secrets = self._secret_values()
         try:
             response = await self._client.post(
                 url,
                 json=payload,
                 headers=self._auth_headers(),
+                follow_redirects=False,
                 timeout=self._timeout,
             )
-        except httpx.TimeoutException as exc:
+        except httpx.TimeoutException:
             raise RAGProviderTimeoutError(
-                f"SiliconFlow request to {path} timed out: {exc}",
+                f"DashScope request to {path} timed out",
                 provider=self.provider_name,
                 secrets=secrets,
             ) from None
-        except httpx.HTTPError as exc:
+        except httpx.HTTPError:
             raise RAGProviderError(
-                f"SiliconFlow transport error on {path}: {exc}",
+                f"DashScope transport error on {path}",
                 provider=self.provider_name,
                 code="provider_network_error",
                 retryable=True,
@@ -232,7 +239,7 @@ class _SiliconFlowHTTPBase:
 
         if response.status_code < 200 or response.status_code >= 300:
             raise RAGProviderHTTPError(
-                f"SiliconFlow {path} returned HTTP {response.status_code}: {response.text}",
+                f"DashScope {path} returned HTTP {response.status_code}",
                 provider=self.provider_name,
                 status_code=response.status_code,
                 secrets=secrets,
@@ -240,9 +247,9 @@ class _SiliconFlowHTTPBase:
 
         try:
             return response.json()
-        except ValueError as exc:
+        except ValueError:
             raise RAGProviderResponseError(
-                f"SiliconFlow {path} returned invalid JSON: {exc}",
+                f"DashScope {path} returned invalid JSON",
                 provider=self.provider_name,
                 secrets=secrets,
             ) from None
@@ -252,23 +259,21 @@ class _SiliconFlowHTTPBase:
             await self._client.aclose()
 
 
-class SiliconFlowDenseEmbeddingProvider(_SiliconFlowHTTPBase):
-    """SiliconFlow OpenAI-compatible dense embedding adapter (default: BAAI/bge-m3, 1024d)."""
+class DashScopeDenseEmbeddingProvider(_DashScopeHTTPBase):
+    """DashScope text embedding adapter with batch-local index validation."""
 
     def __init__(
         self,
         *,
-        base_url: str = "https://api.siliconflow.cn/v1",
+        base_url: str = DASHSCOPE_BASE_URL,
         api_key: SecretStr | str,
-        model: str = "BAAI/bge-m3",
+        model: str = EMBEDDING_MODEL,
         vector_dim: int = 1024,
         timeout: float = 15.0,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
-        if not model.strip():
-            raise ValueError("model must not be empty")
-        if vector_dim <= 0:
-            raise ValueError("vector_dim must be positive")
+        if model != EMBEDDING_MODEL or vector_dim != 1024:
+            raise ValueError("Unexpected DashScope embedding model or dimension")
         super().__init__(
             base_url=base_url,
             api_key=api_key,
@@ -288,24 +293,22 @@ class SiliconFlowDenseEmbeddingProvider(_SiliconFlowHTTPBase):
 
     def __repr__(self) -> str:
         return (
-            f"SiliconFlowDenseEmbeddingProvider(model={self._model!r}, "
+            f"DashScopeDenseEmbeddingProvider(model={self._model!r}, "
             f"vector_dim={self._vector_dim}, timeout={self._timeout})"
         )
 
     async def embed_texts(self, texts: Sequence[str]) -> list[list[float]]:
         """Generate dense embeddings preserving exact request-to-output index mapping."""
-        if not texts:
-            return []
-
-        body = await self._post_json(
-            "/embeddings",
-            {
-                "model": self._model,
-                "input": list(texts),
-                "encoding_format": "float",
-            },
-        )
-        return self._parse_embeddings_response(body, expected_count=len(texts))
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), 20):
+            batch = list(texts[start : start + 20])
+            body = await self._post_json(
+                "/compatible-mode/v1/embeddings",
+                {"model": self._model, "input": batch, "encoding_format": "float"},
+            )
+            # Indices restart at zero in each response. Never return partial batches.
+            vectors.extend(self._parse_embeddings_response(body, expected_count=len(batch)))
+        return vectors
 
     def _parse_embeddings_response(self, body: Any, *, expected_count: int) -> list[list[float]]:
         secrets = self._secret_values()
@@ -337,7 +340,7 @@ class SiliconFlowDenseEmbeddingProvider(_SiliconFlowHTTPBase):
             idx = item.get("index")
             if not _is_exact_int(idx) or idx < 0 or idx >= expected_count:
                 raise RAGProviderResponseError(
-                    f"Embedding item index out of range: {idx!r}",
+                    "Embedding item index out of range",
                     provider=self.provider_name,
                     secrets=secrets,
                 )
@@ -379,20 +382,20 @@ class SiliconFlowDenseEmbeddingProvider(_SiliconFlowHTTPBase):
         return [vec for vec in ordered if vec is not None]
 
 
-class SiliconFlowRerankProvider(_SiliconFlowHTTPBase):
-    """SiliconFlow rerank adapter (default: BAAI/bge-reranker-v2-m3)."""
+class DashScopeRerankProvider(_DashScopeHTTPBase):
+    """DashScope rerank adapter (default: qwen3.7-text-rerank)."""
 
     def __init__(
         self,
         *,
-        base_url: str = "https://api.siliconflow.cn/v1",
+        base_url: str = DASHSCOPE_BASE_URL,
         api_key: SecretStr | str,
-        model: str = "BAAI/bge-reranker-v2-m3",
+        model: str = RERANK_MODEL,
         timeout: float = 15.0,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
-        if not model.strip():
-            raise ValueError("model must not be empty")
+        if model != RERANK_MODEL:
+            raise ValueError("Unexpected DashScope rerank model")
         super().__init__(
             base_url=base_url,
             api_key=api_key,
@@ -406,7 +409,7 @@ class SiliconFlowRerankProvider(_SiliconFlowHTTPBase):
         return self._model
 
     def __repr__(self) -> str:
-        return f"SiliconFlowRerankProvider(model={self._model!r}, timeout={self._timeout})"
+        return f"DashScopeRerankProvider(model={self._model!r}, timeout={self._timeout})"
 
     async def rerank(
         self,
@@ -432,7 +435,7 @@ class SiliconFlowRerankProvider(_SiliconFlowHTTPBase):
         if top_n is not None:
             payload["top_n"] = top_n
 
-        body = await self._post_json("/rerank", payload)
+        body = await self._post_json("/compatible-api/v1/reranks", payload)
         return self._parse_rerank_response(
             body,
             doc_count=len(documents),
@@ -463,9 +466,9 @@ class SiliconFlowRerankProvider(_SiliconFlowHTTPBase):
             )
 
         max_allowed = min(doc_count, top_n) if top_n is not None else doc_count
-        if len(raw_results) > max_allowed:
+        if len(raw_results) != max_allowed:
             raise RAGProviderResponseError(
-                f"Rerank response returned too many results: {len(raw_results)} > {max_allowed}",
+                f"Rerank count mismatch: {len(raw_results)} != {max_allowed}",
                 provider=self.provider_name,
                 secrets=secrets,
             )
@@ -482,7 +485,7 @@ class SiliconFlowRerankProvider(_SiliconFlowHTTPBase):
             idx = item.get("index")
             if not _is_exact_int(idx) or idx < 0 or idx >= doc_count:
                 raise RAGProviderResponseError(
-                    f"Rerank result index out of bounds: {idx!r}",
+                    "Rerank result index out of bounds",
                     provider=self.provider_name,
                     secrets=secrets,
                 )
@@ -514,13 +517,13 @@ def create_embedding_provider(
 ) -> DenseEmbeddingProvider:
     """Instantiate the configured DenseEmbeddingProvider from application settings."""
     provider = settings.embedding_provider.strip().lower()
-    if provider == "siliconflow":
-        return SiliconFlowDenseEmbeddingProvider(
-            base_url=settings.siliconflow_base_url,
-            api_key=settings.siliconflow_api_key,
+    if provider == "dashscope":
+        return DashScopeDenseEmbeddingProvider(
+            base_url=settings.llm_base_url,
+            api_key=settings.llm_api_key,
             model=settings.embedding_model,
             vector_dim=settings.embedding_vector_dim,
-            timeout=settings.siliconflow_timeout,
+            timeout=settings.dashscope_timeout,
             http_client=http_client,
         )
     raise ValueError(f"Unsupported embedding provider: {settings.embedding_provider!r}")
@@ -533,12 +536,12 @@ def create_rerank_provider(
 ) -> RerankProvider:
     """Instantiate the configured RerankProvider from application settings."""
     provider = settings.rerank_provider.strip().lower()
-    if provider == "siliconflow":
-        return SiliconFlowRerankProvider(
-            base_url=settings.siliconflow_base_url,
-            api_key=settings.siliconflow_api_key,
+    if provider == "dashscope":
+        return DashScopeRerankProvider(
+            base_url=settings.llm_base_url,
+            api_key=settings.llm_api_key,
             model=settings.rerank_model,
-            timeout=settings.siliconflow_timeout,
+            timeout=settings.dashscope_timeout,
             http_client=http_client,
         )
     raise ValueError(f"Unsupported rerank provider: {settings.rerank_provider!r}")

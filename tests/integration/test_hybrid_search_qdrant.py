@@ -52,11 +52,11 @@ class _TokenProjectionEmbeddingProvider:
 
     @property
     def provider_name(self) -> str:
-        return "siliconflow"
+        return "dashscope"
 
     @property
     def model_name(self) -> str:
-        return "BAAI/bge-m3"
+        return "qwen3.7-text-embedding-flash"
 
     @property
     def vector_dim(self) -> int:
@@ -99,11 +99,11 @@ class _LexicalOverlapMockReranker:
 
     @property
     def provider_name(self) -> str:
-        return "siliconflow"
+        return "dashscope"
 
     @property
     def model_name(self) -> str:
-        return "BAAI/bge-reranker-v2-m3"
+        return "qwen3.7-text-rerank"
 
     @staticmethod
     def _char_bigrams(text: str) -> set[str]:
@@ -138,12 +138,12 @@ class _LexicalOverlapMockReranker:
         return None
 
 
-class _SimulatedBgeDevReranker:
+class _SimulatedQwenDevReranker:
     """Deterministic Tier 1 mock reranker simulating BGE score separation on Qdrant RRF hits.
 
     Never fabricates or injects candidates: it only scores the candidate texts actually
-    returned by real Qdrant hybrid RRF + PublishManifest validation. Real SiliconFlow
-    ``BAAI/bge-reranker-v2-m3`` score calibration is deferred to PR-11 (M2_PLAN §5).
+    returned by real Qdrant hybrid RRF + PublishManifest validation. Real DashScope
+    ``qwen3.7-text-rerank`` score calibration is deferred to PR-11 (M2_PLAN §5).
     """
 
     def __init__(
@@ -156,11 +156,11 @@ class _SimulatedBgeDevReranker:
 
     @property
     def provider_name(self) -> str:
-        return "siliconflow"
+        return "dashscope"
 
     @property
     def model_name(self) -> str:
-        return "BAAI/bge-reranker-v2-m3"
+        return "qwen3.7-text-rerank"
 
     async def rerank(
         self,
@@ -204,11 +204,11 @@ class _TrapVectorEmbeddingProvider:
 
     @property
     def provider_name(self) -> str:
-        return "siliconflow"
+        return "dashscope"
 
     @property
     def model_name(self) -> str:
-        return "BAAI/bge-m3"
+        return "qwen3.7-text-embedding-flash"
 
     @property
     def vector_dim(self) -> int:
@@ -620,7 +620,7 @@ async def test_m2_rag_dev_dataset_recall_mrr_zero_forbidden_and_calibration_reco
     retriever = HybridKnowledgeRetriever(
         collection_manager=isolated_qdrant_collection,
         embedding_provider=emb_provider,
-        rerank_provider=_SimulatedBgeDevReranker(relevant_digests_by_query),
+        rerank_provider=_SimulatedQwenDevReranker(relevant_digests_by_query),
         rerank_score_threshold=0.35,
     )
     principal = Principal(user_id="USR-A", role="customer", scope="chat presales")

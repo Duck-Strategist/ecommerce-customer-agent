@@ -83,8 +83,8 @@ async def test_qdrant_isolated_collection_binding_and_mismatch_rejection(
     wrong_sparse_manager = QdrantCollectionManager(
         qdrant_test_client,
         VectorSpaceBinding(
-            embedding_provider="siliconflow",
-            embedding_model="BAAI/bge-m3",
+            embedding_provider="dashscope",
+            embedding_model="qwen3.7-text-embedding-flash",
             vector_dim=1024,
             sparse_encoder_version="zh-3c-crc32-v2",
         ),

@@ -170,8 +170,8 @@ class _FakeCollectionManager(QdrantCollectionManager):
 
     def __init__(self, fake_client: _FakeQdrantClient) -> None:
         binding = VectorSpaceBinding(
-            embedding_provider="siliconflow",
-            embedding_model="BAAI/bge-m3",
+            embedding_provider="dashscope",
+            embedding_model="qwen3.7-text-embedding-flash",
             vector_dim=1024,
             sparse_encoder_version="zh-3c-crc32-v1",
         )

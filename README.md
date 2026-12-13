@@ -24,6 +24,12 @@ docker compose up -d postgres
 uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
 ```
 
+**模型配置**　按 [SPEC §2.3](./docs/SPEC.md#23-m2-模型选型与联调基线) 使用百炼。已有 `.env` 时逐项核对 `LLM_BASE_URL`、`LLM_API_KEY` 和两个模型名，确保端点与密钥属于同一服务商和地域。`LLM_FAST_MODEL` 和 `LLM_MAIN_MODEL` 均填 `qwen3.7-flash`。离线回归无需真实密钥。
+
+**RAG 联调**　百炼对话、文本向量与重排复用同一北京地域的 `LLM_API_KEY`。从旧配置迁移时请同步替换 [模板](.env.example) 中的端点、模型和 Provider。先在新 Collection 中重建并验证已审核知识，再为应用启用 `RAG_ENABLED=true`。详见 [M2 迁移说明](./docs/M2_PLAN.md#23-百炼接入与旧索引迁移)。
+
+**PR-06.5 评测**　[独立评测报告](./docs/M2_PR065_AUDIT.md) 包含真实开发集结果、失败案例和复现条件。执行 `uv run python -m evals.runners.m2_replay evals/reports/pr065/audit.json` 可在本地复核证据和阈值，无需密钥或数据库。
+
 ---
 
 ## 2. 数据库迁移、检查点初始化与 Seed

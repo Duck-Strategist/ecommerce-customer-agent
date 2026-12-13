@@ -75,11 +75,11 @@ class _StaticRerankProvider:
 
     @property
     def provider_name(self) -> str:
-        return "siliconflow"
+        return "dashscope"
 
     @property
     def model_name(self) -> str:
-        return "BAAI/bge-reranker-v2-m3"
+        return "qwen3.7-text-rerank"
 
     async def rerank(
         self,
@@ -105,11 +105,11 @@ class _ConstantEmbeddingProvider:
 
     @property
     def provider_name(self) -> str:
-        return "siliconflow"
+        return "dashscope"
 
     @property
     def model_name(self) -> str:
-        return "BAAI/bge-m3"
+        return "qwen3.7-text-embedding-flash"
 
     @property
     def vector_dim(self) -> int:
@@ -143,8 +143,8 @@ class _FakeQdrantClient:
 class _StubCollectionManager(QdrantCollectionManager):
     def __init__(self, fake_client: _FakeQdrantClient) -> None:
         binding = VectorSpaceBinding(
-            embedding_provider="siliconflow",
-            embedding_model="BAAI/bge-m3",
+            embedding_provider="dashscope",
+            embedding_model="qwen3.7-text-embedding-flash",
             vector_dim=1024,
             sparse_encoder_version="zh-3c-crc32-v1",
         )
@@ -454,7 +454,7 @@ async def test_retriever_never_falls_back_to_coarse_rrf_on_rerank_failure() -> N
         collection_manager=manager,
         embedding_provider=_ConstantEmbeddingProvider(),
         rerank_provider=_StaticRerankProvider(
-            error=RAGProviderTimeoutError("upstream timed out", provider="siliconflow")
+            error=RAGProviderTimeoutError("upstream timed out", provider="dashscope")
         ),
         manifest_store=manifest_store,
     )
@@ -602,7 +602,7 @@ async def test_tool_distinguishes_zero_hit_from_technical_failures_and_masks_pii
         points=[pt],
         rerank_error=RAGProviderHTTPError(
             f"HTTP 503 phone={secret_phone} key={secret_token}",
-            provider="siliconflow",
+            provider="dashscope",
             status_code=503,
             secrets=(secret_token,),
         ),
@@ -625,7 +625,7 @@ async def test_tool_distinguishes_zero_hit_from_technical_failures_and_masks_pii
     emb_err_retriever = _SpyRetriever(
         embedding_error=RAGProviderTimeoutError(
             f"timeout for {secret_phone} Bearer {secret_token}",
-            provider="siliconflow",
+            provider="dashscope",
             secrets=(secret_token,),
         ),
     )

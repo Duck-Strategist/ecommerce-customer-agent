@@ -1,4 +1,4 @@
-"""OpenAI-compatible dual-model LLM client and deterministic Mock LLM (SPEC §2.2, §5.2)."""
+"""OpenAI-compatible DashScope LLM client and deterministic Mock LLM (SPEC §2.2, §5.2)."""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, DefaultAsyncHttpxClient, OpenAIError
 
-from ecommerce_customer_agent.config import Settings
+from ecommerce_customer_agent.config import Settings, dashscope_base_url
 from ecommerce_customer_agent.observability.logging import get_logger
 from ecommerce_customer_agent.observability.masking import mask_text, mask_value
 from ecommerce_customer_agent.prompts import load_prompts
@@ -436,14 +436,18 @@ class AgentLLMClient(Protocol):
 
 
 class OpenAICompatibleLLMClient:
-    """OpenAI-compatible dual-model client (fast for routing/summary, main for orders)."""
+    """OpenAI-compatible DashScope client (fast for routing/summary, main for orders)."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(
+        self, settings: Settings, *, http_client: DefaultAsyncHttpxClient | None = None
+    ) -> None:
         self._settings = settings
         self._prompts = load_prompts()
         self._client = AsyncOpenAI(
             api_key=settings.llm_api_key.get_secret_value(),
-            base_url=settings.llm_base_url,
+            base_url=dashscope_base_url(settings.llm_base_url),
+            timeout=settings.dashscope_timeout,
+            http_client=http_client or DefaultAsyncHttpxClient(follow_redirects=False),
         )
         self._call_count = 0
         self._recorded_payloads: list[str] = []
@@ -487,6 +491,7 @@ class OpenAICompatibleLLMClient:
         request_kwargs: dict[str, Any] = {
             "model": model,
             "temperature": 0.0,
+            "extra_body": {"enable_thinking": False},
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": safe_user},
@@ -495,7 +500,11 @@ class OpenAICompatibleLLMClient:
         if json_mode:
             request_kwargs["response_format"] = {"type": "json_object"}
 
-        resp = await self._client.chat.completions.create(**request_kwargs)
+        try:
+            resp = await self._client.chat.completions.create(**request_kwargs)
+        except OpenAIError:
+            # SDK exceptions may include raw upstream content and request details.
+            raise RuntimeError("DashScope chat request failed") from None
         content = resp.choices[0].message.content or ""
         return mask_text(content.strip())
 
