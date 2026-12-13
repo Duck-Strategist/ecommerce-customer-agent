@@ -2,11 +2,39 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+
 from cryptography.fernet import Fernet, InvalidToken
 
 from ecommerce_customer_agent.config import Settings
 
 CIPHERTEXT_PREFIX = "enc:v1:"
+
+
+def sha256_hex(value: str | bytes) -> str:
+    """Compute a lowercase SHA-256 hex digest for UTF-8 text or raw bytes."""
+    raw = value.encode("utf-8") if isinstance(value, str) else value
+    return hashlib.sha256(raw).hexdigest()
+
+
+def compute_hmac_sha256_hex(secret: str | bytes, payload: str | bytes) -> str:
+    """Compute a lowercase HMAC-SHA256 hex digest using a server-side secret."""
+    key = secret.encode("utf-8") if isinstance(secret, str) else secret
+    data = payload.encode("utf-8") if isinstance(payload, str) else payload
+    return hmac.new(key, data, hashlib.sha256).hexdigest()
+
+
+def verify_hmac_sha256_hex(
+    secret: str | bytes,
+    payload: str | bytes,
+    expected_hex: str,
+) -> bool:
+    """Verify an HMAC-SHA256 hex digest in constant time."""
+    if not expected_hex or not isinstance(expected_hex, str):
+        return False
+    actual = compute_hmac_sha256_hex(secret, payload)
+    return hmac.compare_digest(actual, expected_hex.strip().lower())
 
 
 class AddressCipherError(ValueError):

@@ -1,6 +1,7 @@
 """ORM models package."""
 
 from ecommerce_customer_agent.db.models.audit_log import AuditLog
+from ecommerce_customer_agent.db.models.confirmation import UserConfirmation
 from ecommerce_customer_agent.db.models.conversation import Conversation, Message
 from ecommerce_customer_agent.db.models.lease import ThreadExecutionLease
 from ecommerce_customer_agent.db.models.order import Order, OrderItem, Product, ProductSku
@@ -18,4 +19,5 @@ __all__ = [
     "Shipment",
     "ThreadExecutionLease",
     "User",
+    "UserConfirmation",
 ]
