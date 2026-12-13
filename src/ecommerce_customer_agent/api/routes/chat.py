@@ -31,13 +31,18 @@ from ecommerce_customer_agent.graph.checkpointer import (
 )
 from ecommerce_customer_agent.graph.llm import AgentLLMClient, OpenAICompatibleLLMClient
 from ecommerce_customer_agent.graph.order_agent import (
+    ADDRESS_EXEC_SERVICE_CONFIG_KEY,
+    ADDRESS_INTAKE_CONFIG_KEY,
+    ADDRESS_PREP_SERVICE_CONFIG_KEY,
     AS_OF_CONFIG_KEY,
     CATALOG_SERVICE_CONFIG_KEY,
     CONTEXT_SNAPSHOT_SERVICE_CONFIG_KEY,
     KNOWLEDGE_RETRIEVER_CONFIG_KEY,
+    LAST_CONFIRMATION_SUMMARY_ID_CONFIG_KEY,
     LLM_CLIENT_CONFIG_KEY,
     ORDER_SERVICE_CONFIG_KEY,
     PRINCIPAL_CONFIG_KEY,
+    TRACE_ID_CONFIG_KEY,
     build_order_lookup_graph,
 )
 from ecommerce_customer_agent.guardrails.output_guardrail import sanitize_public_citations
@@ -45,6 +50,11 @@ from ecommerce_customer_agent.observability.context import generate_trace_id, ge
 from ecommerce_customer_agent.observability.logging import get_logger
 from ecommerce_customer_agent.observability.masking import mask_text, mask_value
 from ecommerce_customer_agent.rag.retriever import HybridKnowledgeRetriever
+from ecommerce_customer_agent.services.address_change import (
+    AddressChangeExecutionService,
+    AddressChangePreparationService,
+    LocalAddressIntakeService,
+)
 from ecommerce_customer_agent.services.catalog_service import CatalogService
 from ecommerce_customer_agent.services.chat_turn_service import (
     ChatTurnError,
@@ -213,6 +223,32 @@ def _resolve_as_of(request: Request) -> int:
     return int(time.time())
 
 
+def _resolve_address_prep_service(
+    request: Request,
+    db_manager: DatabaseManager,
+    settings: Settings,
+) -> AddressChangePreparationService:
+    factory: Callable[[DatabaseManager, Settings], AddressChangePreparationService] | None = (
+        getattr(request.app.state, "address_prep_service_factory", None)
+    )
+    if factory is not None:
+        return factory(db_manager, settings)
+    return AddressChangePreparationService.from_settings(db_manager.session_factory, settings)
+
+
+def _resolve_address_exec_service(
+    request: Request,
+    db_manager: DatabaseManager,
+    settings: Settings,
+) -> AddressChangeExecutionService:
+    factory: Callable[[DatabaseManager, Settings], AddressChangeExecutionService] | None = getattr(
+        request.app.state, "address_exec_service_factory", None
+    )
+    if factory is not None:
+        return factory(db_manager, settings)
+    return AddressChangeExecutionService.from_settings(db_manager.session_factory, settings)
+
+
 @router.post("/stream")
 async def chat_stream(
     body: ChatStreamRequest,
@@ -259,7 +295,14 @@ async def chat_stream(
             retryable=True,
         )
 
-    # 3. Inspect turn state, replay/conflict/pending/suspended checks via ChatTurnService
+    # 3. Local request-scoped address intake BEFORE persisting user message (SPEC §5.3, §8.1)
+    # Raw content stays strictly in-request for address parsing & HMAC request_digest only.
+    intake_service = LocalAddressIntakeService.from_settings(settings)
+    address_intake = intake_service.parse_user_message(body.content)
+    address_prep_service = _resolve_address_prep_service(request, db_manager, settings)
+    address_exec_service = _resolve_address_exec_service(request, db_manager, settings)
+
+    # 4. Inspect turn state, replay/conflict/pending/suspended checks via ChatTurnService
     # Any pre-stream error MUST release the acquired lease.
     try:
         early_result, turn_input = await turn_service.prepare_turn(
@@ -267,9 +310,12 @@ async def chat_stream(
             conversation=conversation,
             client_message_id=body.client_message_id,
             raw_content=body.content,
+            safe_content=address_intake.safe_outbound_text,
             trace_id=trace_id,
             lease=lease,
             has_pending_interrupt=lambda tid: _has_pending_graph_interrupt(checkpoint_pool, tid),
+            address_exec_service=address_exec_service,
+            has_recoverable_restricted_input=(address_intake.normalized_address is not None),
         )
     except ChatTurnError as exc:
         await lease_manager.release(lease)
@@ -361,6 +407,12 @@ async def chat_stream(
                 cipher = AddressCipher.from_settings(settings)
                 knowledge_retriever = _resolve_knowledge_retriever(request, settings)
                 turn_as_of = _resolve_as_of(request)
+                last_confirmation_summary_id = (
+                    await turn_service.get_last_assistant_confirmation_summary_id(
+                        conversation_id=conv_id,
+                        exclude_client_message_id=body.client_message_id,
+                    )
+                )
 
                 async def _run_graph() -> dict[str, Any]:
                     saver = FencedAsyncPostgresSaver(checkpoint_pool)
@@ -380,6 +432,13 @@ async def chat_stream(
                                 KNOWLEDGE_RETRIEVER_CONFIG_KEY: knowledge_retriever,
                                 AS_OF_CONFIG_KEY: turn_as_of,
                                 LLM_CLIENT_CONFIG_KEY: llm_client,
+                                ADDRESS_INTAKE_CONFIG_KEY: address_intake,
+                                ADDRESS_PREP_SERVICE_CONFIG_KEY: address_prep_service,
+                                ADDRESS_EXEC_SERVICE_CONFIG_KEY: address_exec_service,
+                                LAST_CONFIRMATION_SUMMARY_ID_CONFIG_KEY: (
+                                    last_confirmation_summary_id
+                                ),
+                                TRACE_ID_CONFIG_KEY: trace_id,
                             }
                         }
                         result_state: dict[str, Any] = await graph.ainvoke(

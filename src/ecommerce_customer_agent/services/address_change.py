@@ -46,6 +46,49 @@ logger = get_logger(__name__)
 ADDRESS_PLACEHOLDER = "[已本地安全接收收货地址]"
 PHONE_PLACEHOLDER = "[已本地安全接收手机号]"
 RECIPIENT_PLACEHOLDER = "[已脱敏收件人]"
+CONFIRMATION_SUMMARY_MARKER_KIND = "address_change_confirmation_summary"
+
+
+def build_confirmation_summary_marker(
+    *,
+    confirmation_id: str,
+    action_id: str,
+    order_id: str,
+    reprompted: bool = False,
+) -> dict[str, Any]:
+    """Build sanitized tool_summary marker recording that an assistant turn displayed a summary."""
+    return {
+        "kind": CONFIRMATION_SUMMARY_MARKER_KIND,
+        "action_type": "address_change",
+        "confirmation_id": confirmation_id,
+        "action_id": action_id,
+        "order_id": order_id,
+        "reprompted": reprompted,
+    }
+
+
+def extract_confirmation_summary_id(tool_summary: Any) -> str | None:
+    """Extract confirmation_id iff ``tool_summary`` records an address confirmation summary."""
+    if not isinstance(tool_summary, dict):
+        return None
+    tools = tool_summary.get("tools")
+    if isinstance(tools, list):
+        for item in reversed(tools):
+            if (
+                isinstance(item, dict)
+                and item.get("kind") == CONFIRMATION_SUMMARY_MARKER_KIND
+                and isinstance(item.get("confirmation_id"), str)
+                and item["confirmation_id"].strip()
+            ):
+                return str(item["confirmation_id"]).strip()
+    if (
+        tool_summary.get("kind") == CONFIRMATION_SUMMARY_MARKER_KIND
+        and isinstance(tool_summary.get("confirmation_id"), str)
+        and tool_summary["confirmation_id"].strip()
+    ):
+        return str(tool_summary["confirmation_id"]).strip()
+    return None
+
 
 _MODIFIABLE_ORDER_STATUSES: frozenset[str] = frozenset({"pending", "paid"})
 _ENABLED_M2_ACTION_TYPES: frozenset[str] = frozenset({"address_change"})
@@ -1081,6 +1124,19 @@ def _build_replayed_execution_dto(
     )
 
 
+class PendingAddressConfirmationSummary(BaseModel):
+    """Sanitized read-only snapshot of a pending address-change confirmation."""
+
+    confirmation_id: str
+    action_id: str
+    order_id: str
+    status: str
+    expires_at: datetime
+    is_expired: bool
+    original_address_masked: str
+    new_address_masked: str
+
+
 class AddressChangeExecutionService:
     """Execute, decline, and replay confirmed address changes in short PG transactions.
 
@@ -1111,6 +1167,58 @@ class AddressChangeExecutionService:
             cipher=AddressCipher.from_settings(settings),
             hmac_secret=settings.hmac_signing_secret.get_secret_value(),
         )
+
+    async def list_pending_confirmations(
+        self,
+        *,
+        principal: Principal,
+        conversation_id: str,
+        action_type: str = "address_change",
+    ) -> list[PendingAddressConfirmationSummary]:
+        """List sanitized pending confirmations for ``(principal, conversation_id)``."""
+        if principal.role != "customer":
+            raise PermissionError("Only customer principals may list pending confirmations")
+
+        async with self._session_factory() as session:
+            conv_repo = ConversationRepository(session)
+            conversation = await conv_repo.get_by_id_for_user(
+                user_id=principal.user_id,
+                conversation_id=conversation_id,
+            )
+            if conversation is None:
+                return []
+
+            confirm_repo = UserConfirmationRepository(session)
+            rows = await confirm_repo.list_pending_for_conversation(
+                user_id=principal.user_id,
+                conversation_id=conversation.conversation_id,
+                action_type=action_type,
+                for_update=False,
+            )
+            summaries: list[PendingAddressConfirmationSummary] = []
+            for row in rows:
+                is_expired = await confirm_repo.is_expired_now(
+                    confirmation_id=row.confirmation_id,
+                    user_id=principal.user_id,
+                    conversation_id=conversation.conversation_id,
+                )
+                summaries.append(
+                    PendingAddressConfirmationSummary(
+                        confirmation_id=row.confirmation_id,
+                        action_id=row.action_id,
+                        order_id=str(row.action_payload.get("order_id") or ""),
+                        status=row.status,
+                        expires_at=row.expires_at,
+                        is_expired=is_expired,
+                        original_address_masked=str(
+                            row.action_payload.get("original_address_masked") or REDACTED_ADDRESS
+                        ),
+                        new_address_masked=str(
+                            row.action_payload.get("new_address_masked") or REDACTED_ADDRESS
+                        ),
+                    )
+                )
+            return summaries
 
     async def recover_committed_address_change(
         self,
