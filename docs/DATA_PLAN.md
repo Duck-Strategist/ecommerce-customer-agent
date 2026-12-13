@@ -1,6 +1,6 @@
 # 合成业务数据与知识库建设计划
 
-**设计版本 v1.1 · 当前基线为 M1 PR-01 至 PR-03 · 评测数据版本名拟用 `seed-m1-v1`**
+**设计版本 v1.2 · M1 基线 `seed-m1-v1` · [M2 PR-03.5 扩展](#m2-seed) `seed-m2-v1`**
 
 M1 已有两名顾客、三张订单，足以验证本人查单、跨顾客隔离、同一订单多件商品和两台设备分别激活的场景。最直观的对照是先由顾客 B 查询 `ORD-2001`，再让顾客 A 查询同一订单和一个不存在的编号。
 
@@ -13,9 +13,9 @@ M1 已有两名顾客、三张订单，足以验证本人查单、跨顾客隔�
 | PR-01 已实现 | 独立 PostgreSQL 测试库、应用与迁移角色、只追加的审计记录。审计由运行时产生 | [测试配置](../tests/conftest.py)、[平台集成测试](../tests/integration/test_platform_pg.py) |
 | PR-02 已实现 | 演示白名单管理角色和授权域，仅两名顾客写入 `users`，默认地址加密 | [身份白名单](../src/ecommerce_customer_agent/auth/personas.py)、[顾客种子测试](../tests/integration/test_users_seed_pg.py) |
 | PR-03 已实现 | 固定商品、SKU、订单和明细，由 Python 定义并写入 PostgreSQL | [Seed 入口](../data/seed/m1_seed.py)、[订单集成测试](../tests/integration/test_orders_pg.py) |
-| PR-04 至 PR-08 计划 | 各用例创建所需会话，实际执行产生消息、租约、检查点及审计 | [M1 实施计划](./M1_PLAN.md#pr-04) |
-| PR-07 计划 | 人工标注顾客问法、权限与期望结果，按场景键绑定下表 | `evals/datasets/` |
-| M2 起计划 | 原创合成产品手册与演示政策，按 §4 审核和管理版本 | `data/knowledge_base/` |
+| M1 PR-04 至 PR-08 已实现 | 各用例创建所需会话，实际执行产生消息、租约、检查点及审计 | [M1 实施计划](./M1_PLAN.md#pr-04) |
+| M1 PR-07 已实现 | 对话问法、权限与期望结果，按场景键绑定下表 | [M1 评测](../evals/datasets/README.md) |
+| M2 PR-01 至 PR-03.5 | 商品扩展、合成知识库、分片清单和预检 | [语料复核记录](../data/knowledge_base/README.md)、[M2 样本](../evals/datasets/m2/README.md) |
 
 **AI 可以辅助起草商品描述、说明文和口语变体。** 人工核对内容后固化版本。由程序验证主外键、金额和状态一致性。权限与政策结论依据 SPEC 独立标注。CI 使用固定数据，避免临时生成导致两次运行无法比较。
 
@@ -120,11 +120,29 @@ uv run python data/seed/m1_seed.py
 
 比较时排除每次请求独立产生的追踪 ID。A 自己输入的订单号可能出现在脱敏后的用户消息中，不能据此认定泄漏。应检查由系统新带出的 B 的归属、型号、金额、状态和明细，尤其是模型载荷与图检查点。
 
+<a id="m2-seed"></a>
+
+### 3.4 M2 PR-03.5 数据复现
+
+三批种子依次提供 4、1、4 款商品及 5、2、8 个 SKU。合计 9 款商品、15 个 SKU。仍为 M1 的两名顾客、三张订单、六行明细。扩展集增加声境 Lite、极光 16 和两款弧光充电器，数据定义见 [m2_eval_seed.py](../src/ecommerce_customer_agent/db/m2_eval_seed.py)。
+
+在仓库根目录使用已迁移的隔离 PostgreSQL 16 测试库。将 `TEST_DATABASE_URL` 配置为该库受限应用角色的连接串。前两条命令会重置基准记录，限专用测试环境使用。以下 PowerShell 示例先让它们使用同一测试库。
+
+```powershell
+if ($env:TEST_DATABASE_URL -notmatch '/[^/?]+_test$') { throw '请先配置独立测试库' }
+$env:DATABASE_URL = $env:TEST_DATABASE_URL
+uv run python data/seed/m1_seed.py
+uv run python data/seed/m2_catalog_seed.py
+uv run python data/seed/m2_eval_seed.py
+```
+
+第三条命令单独读取 `TEST_DATABASE_URL`，检查真实库名与基准 SKU，仅插入扩展集。重复执行仍核对 4 款和 8 个 SKU，内容冲突时整批回滚。调价用例只在[集成测试](../tests/integration/test_m2_eval_seed_pg.py)的隔离事务内将目录价格从 4299.00 调为 3999.00，验证两笔历史成交价仍为 4299.00 后回滚。知识清单与商品标签的离线检查无需启动数据库。
+
 ## 4. 后续数据来源与扩展
 
 | 阶段 | 增量数据与案例 | 验证重点 |
 | --- | --- | --- |
-| M2 | 为 B 的 `ORD-2001` 补物流，为 A 的 `ORD-1001` 验证改址。同顾客跨订单场景另准备 A 的已发货订单。为 NOVA-X1-PRO 和 MAG-CASE-X1 编写配套文档和新旧版本 | 型号与配件匹配、版本切换、未发货与已发货差异 |
+| M2 PR-04～10 | 按已有清单验证版本发布和检索。为 B 的 `ORD-2001` 补物流，为 A 的 `ORD-1001` 验证改址。同顾客跨订单场景另准备 A 的已发货订单 | 型号与配件匹配、版本切换、未发货与已发货差异 |
 | M3 | 按 §10.2 单独生成金额、日期、退款频次和并发边界。复用 `ORD-1002` 的两台设备结构，另造仅改变激活状态的低价样本 | 一次只改变一个风险因素，区分组合规则、单条命中和明细隔离 |
 | M4 | 冻结演示数据、知识版本和评测清单的对应关系，保留独立未参与调优的样本 | 报告可复现，基线比较条件一致 |
 

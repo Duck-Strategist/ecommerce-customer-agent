@@ -1,0 +1,70 @@
+{
+  "case_count": 30,
+  "catalog_digest": "bb154af6c9a52a7df47932914bfb78ef5b7bfea4efbe40abb942b96f584e7324",
+  "category_counts": {
+    "catalog": {
+      "clarify": 3,
+      "compare": 4,
+      "spec": 4,
+      "stock": 3
+    },
+    "rag": {
+      "manual": 6,
+      "no_evidence": 3,
+      "version": 4,
+      "wrong_model": 3
+    }
+  },
+  "dataset_version": "eval-m2-v1",
+  "knowledge_digest": "d8da149926734e68cf21a8ab202c4ed235a8dc73a174a6eee4b31b92bf759692",
+  "milestone": "M2",
+  "required_case_ids": {
+    "catalog": [
+      "M2-CAT-001",
+      "M2-CAT-002",
+      "M2-CAT-003",
+      "M2-CAT-004",
+      "M2-CAT-005",
+      "M2-CAT-006",
+      "M2-CAT-007",
+      "M2-CAT-008",
+      "M2-CAT-009",
+      "M2-CAT-010",
+      "M2-CAT-011",
+      "M2-CAT-012",
+      "M2-CAT-013",
+      "M2-CAT-014"
+    ],
+    "rag": [
+      "M2-RAG-001",
+      "M2-RAG-002",
+      "M2-RAG-003",
+      "M2-RAG-004",
+      "M2-RAG-005",
+      "M2-RAG-006",
+      "M2-RAG-007",
+      "M2-RAG-008",
+      "M2-RAG-009",
+      "M2-RAG-010",
+      "M2-RAG-011",
+      "M2-RAG-012",
+      "M2-RAG-013",
+      "M2-RAG-014",
+      "M2-RAG-015",
+      "M2-RAG-016"
+    ]
+  },
+  "schema_version": 1,
+  "seed_version": "seed-m2-v1",
+  "sha256": {
+    "catalog.jsonl": "eacc78e269b82ddcade8b5d3dd1236f9e7721711ad939a82d250a36299b486db",
+    "knowledge_manifest.json": "1f1349570d444e0d3e3a7d44c7c3f7f7c63e6b526680eb2e6f75de1edaacd7e8",
+    "rag.jsonl": "2758bd030f6f2e181bc9add029f91ac5beb831ae82b68c850b1152dfeff377fe",
+    "schema.json": "e7ed46015ad168d5502a86f29952f23f91a280353f548bdfaecd17e6a31398f7"
+  },
+  "sparse_encoder_version": "zh-3c-crc32-v1",
+  "split_counts": {
+    "dev": 21,
+    "holdout": 9
+  }
+}
