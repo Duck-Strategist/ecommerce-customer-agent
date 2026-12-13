@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -169,11 +170,8 @@ def test_eval_dataset_loader_validates_real_manifest_and_rejects_tampering(tmp_p
     assert len(loaded.select_cases("all")) == 8
 
     # Copy manifest with tampered SHA-256 -> must fail strictly
-    bad_dir = tmp_path / "datasets"
-    bad_dir.mkdir()
     src_dir = Path(__file__).resolve().parents[2] / "evals" / "datasets"
-    for p in src_dir.iterdir():
-        (bad_dir / p.name).write_bytes(p.read_bytes())
+    bad_dir = shutil.copytree(src_dir, tmp_path / "datasets")
 
     manifest_data = json.loads((bad_dir / "manifest.json").read_text(encoding="utf-8"))
     manifest_data["files"]["core_golden.jsonl"]["sha256"] = "0" * 64

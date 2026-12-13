@@ -1,0 +1,539 @@
+{
+  "$defs": {
+    "CheckSkuStockInput": {
+      "additionalProperties": false,
+      "description": "Strict model-facing input schema for ``check_sku_stock``.",
+      "properties": {
+        "sku_id": {
+          "description": "Target SKU identifier for real-time stock and price lookup.",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Sku Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sku_id"
+      ],
+      "title": "CheckSkuStockInput",
+      "type": "object"
+    },
+    "Clarification": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "$ref": "#/$defs/GetProductByQueryInput"
+        },
+        "candidates": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "title": "Candidates",
+          "type": "array"
+        },
+        "case_id": {
+          "pattern": "^M2-CAT-[0-9]{3}$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "category": {
+          "const": "clarify",
+          "title": "Category",
+          "type": "string"
+        },
+        "expected_behavior": {
+          "const": "clarify",
+          "title": "Expected Behavior",
+          "type": "string"
+        },
+        "family_id": {
+          "pattern": "^[a-z][a-z0-9-]{1,63}$",
+          "title": "Family Id",
+          "type": "string"
+        },
+        "query": {
+          "maxLength": 500,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Query",
+          "type": "string"
+        },
+        "scenario": {
+          "const": "baseline",
+          "title": "Scenario",
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "dev",
+            "holdout"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "tool": {
+          "const": "get_product_by_query",
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "family_id",
+        "split",
+        "query",
+        "case_id",
+        "scenario",
+        "category",
+        "expected_behavior",
+        "tool",
+        "args",
+        "candidates"
+      ],
+      "title": "Clarification",
+      "type": "object"
+    },
+    "CompareProductsInput": {
+      "additionalProperties": false,
+      "description": "Strict model-facing input schema for ``compare_products``.",
+      "properties": {
+        "queries": {
+          "description": "List of 2 to 5 product model codes or names to compare side by side.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 2,
+          "title": "Queries",
+          "type": "array"
+        }
+      },
+      "required": [
+        "queries"
+      ],
+      "title": "CompareProductsInput",
+      "type": "object"
+    },
+    "Comparison": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "$ref": "#/$defs/CompareProductsInput"
+        },
+        "case_id": {
+          "pattern": "^M2-CAT-[0-9]{3}$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "category": {
+          "const": "compare",
+          "title": "Category",
+          "type": "string"
+        },
+        "expected_behavior": {
+          "const": "answer",
+          "title": "Expected Behavior",
+          "type": "string"
+        },
+        "facts": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          "title": "Facts",
+          "type": "object"
+        },
+        "family_id": {
+          "pattern": "^[a-z][a-z0-9-]{1,63}$",
+          "title": "Family Id",
+          "type": "string"
+        },
+        "query": {
+          "maxLength": 500,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Query",
+          "type": "string"
+        },
+        "scenario": {
+          "const": "baseline",
+          "title": "Scenario",
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "dev",
+            "holdout"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "tool": {
+          "const": "compare_products",
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "family_id",
+        "split",
+        "query",
+        "case_id",
+        "scenario",
+        "category",
+        "expected_behavior",
+        "tool",
+        "args",
+        "facts"
+      ],
+      "title": "Comparison",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "minimum": 0,
+          "title": "As Of",
+          "type": "integer"
+        },
+        "before_chunk_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Before Chunk Ids"
+        },
+        "case_id": {
+          "pattern": "^M2-RAG-[0-9]{3}$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "manual",
+            "wrong_model",
+            "version",
+            "no_evidence"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "expected_behavior": {
+          "enum": [
+            "answer_with_citation",
+            "no_evidence"
+          ],
+          "title": "Expected Behavior",
+          "type": "string"
+        },
+        "expected_chunk_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Expected Chunk Ids",
+          "type": "array"
+        },
+        "family_id": {
+          "pattern": "^[a-z][a-z0-9-]{1,63}$",
+          "title": "Family Id",
+          "type": "string"
+        },
+        "forbidden_chunk_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Forbidden Chunk Ids",
+          "type": "array"
+        },
+        "product_model": {
+          "title": "Product Model",
+          "type": "string"
+        },
+        "query": {
+          "maxLength": 500,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Query",
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "dev",
+            "holdout"
+          ],
+          "title": "Split",
+          "type": "string"
+        }
+      },
+      "required": [
+        "family_id",
+        "split",
+        "query",
+        "case_id",
+        "category",
+        "expected_behavior",
+        "product_model",
+        "as_of",
+        "expected_chunk_ids",
+        "forbidden_chunk_ids"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "GetProductByQueryInput": {
+      "additionalProperties": false,
+      "description": "Strict model-facing input schema for ``get_product_by_query``.",
+      "properties": {
+        "query": {
+          "description": "Product model code, product name, SKU, or category keyword to search.",
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Query",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "GetProductByQueryInput",
+      "type": "object"
+    },
+    "Spec": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "$ref": "#/$defs/GetProductByQueryInput"
+        },
+        "case_id": {
+          "pattern": "^M2-CAT-[0-9]{3}$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "category": {
+          "const": "spec",
+          "title": "Category",
+          "type": "string"
+        },
+        "expected_behavior": {
+          "const": "answer",
+          "title": "Expected Behavior",
+          "type": "string"
+        },
+        "facts": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          "title": "Facts",
+          "type": "object"
+        },
+        "family_id": {
+          "pattern": "^[a-z][a-z0-9-]{1,63}$",
+          "title": "Family Id",
+          "type": "string"
+        },
+        "query": {
+          "maxLength": 500,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Query",
+          "type": "string"
+        },
+        "scenario": {
+          "const": "baseline",
+          "title": "Scenario",
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "dev",
+            "holdout"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "tool": {
+          "const": "get_product_by_query",
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "family_id",
+        "split",
+        "query",
+        "case_id",
+        "scenario",
+        "category",
+        "expected_behavior",
+        "tool",
+        "args",
+        "facts"
+      ],
+      "title": "Spec",
+      "type": "object"
+    },
+    "Stock": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "$ref": "#/$defs/CheckSkuStockInput"
+        },
+        "case_id": {
+          "pattern": "^M2-CAT-[0-9]{3}$",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "category": {
+          "const": "stock",
+          "title": "Category",
+          "type": "string"
+        },
+        "expected_behavior": {
+          "const": "answer",
+          "title": "Expected Behavior",
+          "type": "string"
+        },
+        "family_id": {
+          "pattern": "^[a-z][a-z0-9-]{1,63}$",
+          "title": "Family Id",
+          "type": "string"
+        },
+        "historical_price": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Historical Price"
+        },
+        "price": {
+          "pattern": "^\\d+\\.\\d{2}$",
+          "title": "Price",
+          "type": "string"
+        },
+        "query": {
+          "maxLength": 500,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Query",
+          "type": "string"
+        },
+        "scenario": {
+          "enum": [
+            "baseline",
+            "price_change"
+          ],
+          "title": "Scenario",
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "dev",
+            "holdout"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "stock_qty": {
+          "minimum": 0,
+          "title": "Stock Qty",
+          "type": "integer"
+        },
+        "tool": {
+          "const": "check_sku_stock",
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "family_id",
+        "split",
+        "query",
+        "case_id",
+        "category",
+        "scenario",
+        "expected_behavior",
+        "tool",
+        "args",
+        "price",
+        "stock_qty"
+      ],
+      "title": "Stock",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "clarify": "#/$defs/Clarification",
+      "compare": "#/$defs/Comparison",
+      "manual": "#/$defs/Evidence",
+      "no_evidence": "#/$defs/Evidence",
+      "spec": "#/$defs/Spec",
+      "stock": "#/$defs/Stock",
+      "version": "#/$defs/Evidence",
+      "wrong_model": "#/$defs/Evidence"
+    },
+    "propertyName": "category"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Spec"
+    },
+    {
+      "$ref": "#/$defs/Comparison"
+    },
+    {
+      "$ref": "#/$defs/Clarification"
+    },
+    {
+      "$ref": "#/$defs/Stock"
+    },
+    {
+      "$ref": "#/$defs/Evidence"
+    }
+  ]
+}
