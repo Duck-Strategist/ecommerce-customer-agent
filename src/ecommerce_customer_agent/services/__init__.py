@@ -1,5 +1,16 @@
 """Business service layer package."""
 
+from ecommerce_customer_agent.services.catalog_service import (
+    AlignedSpecRowDTO,
+    CatalogService,
+    ProductComparisonDTO,
+    ProductDTO,
+    ProductQueryResultDTO,
+    ProductSkuDTO,
+    SkuStockResultDTO,
+    normalize_display_query,
+    normalize_match_key,
+)
 from ecommerce_customer_agent.services.chat_turn_service import (
     ChatTurnError,
     ChatTurnService,
@@ -12,6 +23,13 @@ from ecommerce_customer_agent.services.chat_turn_service import (
     TurnExecutor,
     TurnPendingError,
     TurnResult,
+)
+from ecommerce_customer_agent.services.context_snapshot import (
+    ContextSnapshotService,
+    CustomerContextSnapshot,
+    ModelDisambiguationResult,
+    PurchasedModelSummary,
+    resolve_target_model,
 )
 from ecommerce_customer_agent.services.conversation_service import (
     ConversationDTO,
@@ -39,22 +57,33 @@ from ecommerce_customer_agent.services.thread_lease import (
 )
 
 __all__ = [
+    "AlignedSpecRowDTO",
+    "CatalogService",
     "ChatTurnError",
     "ChatTurnService",
+    "ContextSnapshotService",
     "ConversationDTO",
     "ConversationHistoryDTO",
     "ConversationNotFoundError",
     "ConversationService",
+    "CustomerContextSnapshot",
     "IdempotencyConflictError",
     "LeaseError",
     "LeaseHeartbeatGuard",
     "LeaseLostError",
     "MessageDTO",
+    "ModelDisambiguationResult",
     "OrderCapabilities",
     "OrderDetailDTO",
     "OrderItemDTO",
     "OrderService",
+    "ProductComparisonDTO",
+    "ProductDTO",
+    "ProductQueryResultDTO",
+    "ProductSkuDTO",
+    "PurchasedModelSummary",
     "RetryableTurnError",
+    "SkuStockResultDTO",
     "TerminalTurnError",
     "ThreadBusyError",
     "ThreadLease",
@@ -68,4 +97,7 @@ __all__ = [
     "assert_lease_held_in_tx",
     "compute_request_digest",
     "derive_turn_idempotency_key",
+    "normalize_display_query",
+    "normalize_match_key",
+    "resolve_target_model",
 ]
