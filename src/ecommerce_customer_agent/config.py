@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     rag_enabled: bool = False
     # M2 PR-07 Order shipment tracking capability (disabled by default to preserve M1 contracts)
     shipment_tracking_enabled: bool = False
+    # M2 PR-08 Customer confirmation TTL & policy version (SPEC §5.3: default 10 minutes)
+    confirmation_ttl_seconds: int = Field(default=600, ge=60, le=3600)
+    address_change_policy_version: str = "2026.12.v1"
     qdrant_url: str = "http://localhost:6333"
     qdrant_api_key: SecretStr | None = None
     qdrant_timeout: float = Field(default=10.0, gt=0.0)

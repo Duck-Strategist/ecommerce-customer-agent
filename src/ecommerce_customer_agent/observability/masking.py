@@ -34,6 +34,7 @@ _SECRET_KEY_SUBSTRINGS = (
     "bank_card",
     "card_number",
     "credit_card",
+    "ciphertext",
 )
 
 _DSN_KEY_SUBSTRINGS = (
@@ -73,6 +74,7 @@ _KV_SECRET_RE = re.compile(
 _CN_ID_CARD_RE = re.compile(r"(?<!\d)([1-9]\d{2})\d{11}(\d{3}[\dXx])(?!\d)")
 _BANK_CARD_RE = re.compile(r"(?<!\d)(\d{4}(?:[\s-]?\d{4}){2,3}[\s-]?\d{0,4})(?!\d)")
 _CN_PHONE_RE = re.compile(r"(?<!\d)(?:\+?86[\s-]?)?(1[3-9]\d)\d{4}(\d{4})(?!\d)")
+_ENCRYPTED_ADDRESS_RE = re.compile(r"\benc:v\d+:[A-Za-z0-9_-]{16,}=*")
 _CN_ADDRESS_PREFIX_RE = re.compile(
     r"((?:[\u4e00-\u9fa5]{2,8}(?:省|自治区|市))?"
     r"(?:[\u4e00-\u9fa5]{2,8}(?:市|自治州|盟))?"
@@ -103,6 +105,8 @@ def mask_address(value: str) -> str:
     stripped = value.strip()
     if not stripped:
         return stripped
+    if _ENCRYPTED_ADDRESS_RE.search(stripped):
+        return REDACTED_ADDRESS
     masked = _CN_ADDRESS_PREFIX_RE.sub(r"\1***", stripped)
     if masked != stripped:
         return masked
@@ -129,6 +133,7 @@ def mask_text(text: str) -> str:
     result = _CN_ID_CARD_RE.sub(r"\1***********\2", result)
     result = _BANK_CARD_RE.sub(_mask_bank_card_match, result)
     result = _CN_PHONE_RE.sub(r"\1****\2", result)
+    result = _ENCRYPTED_ADDRESS_RE.sub(REDACTED_ADDRESS, result)
     result = _CN_ADDRESS_PREFIX_RE.sub(r"\1***", result)
     return result
 
