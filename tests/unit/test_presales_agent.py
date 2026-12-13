@@ -8,9 +8,12 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
+import pytest
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
+from sqlalchemy.exc import SQLAlchemyError
 
 from ecommerce_customer_agent.auth.models import Principal
 from ecommerce_customer_agent.db.models.order import Product, ProductSku
@@ -18,7 +21,7 @@ from ecommerce_customer_agent.db.repositories.products import (
     CustomerProfileRow,
     PurchasedItemRow,
 )
-from ecommerce_customer_agent.graph.llm import MockLLMClient
+from ecommerce_customer_agent.graph.llm import MockLLMClient, PresalesToolProposal
 from ecommerce_customer_agent.graph.order_agent import (
     AS_OF_CONFIG_KEY,
     CATALOG_SERVICE_CONFIG_KEY,
@@ -29,6 +32,7 @@ from ecommerce_customer_agent.graph.order_agent import (
     PRINCIPAL_CONFIG_KEY,
     build_order_lookup_graph,
 )
+from ecommerce_customer_agent.graph.presales_agent import run_presales_agent_node
 from ecommerce_customer_agent.guardrails.output_guardrail import (
     PUBLIC_CITATION_FIELDS,
     sanitize_public_citations,
@@ -297,6 +301,154 @@ def _make_evidence(
 
 def _principal() -> Principal:
     return Principal(user_id="USER-A", role="customer", scope="demo-store")
+
+
+async def _run_proposal(
+    text: str,
+    proposal: PresalesToolProposal,
+    *,
+    catalog: CatalogService | None = None,
+    principal: Principal | None = None,
+) -> tuple[dict[str, Any], _StubKnowledgeRetriever]:
+    retriever = _StubKnowledgeRetriever()
+    result = await run_presales_agent_node(
+        {"turn_input_text": text, "user_context_snapshot": "NOVA-X1-PRO"},
+        {},
+        principal=principal or _principal(),
+        llm=MockLLMClient(presales_tool_override=proposal),
+        catalog_service=catalog
+        or CatalogService(
+            _FakeProductRepository(_build_in_memory_products())  # type: ignore[arg-type]
+        ),
+        knowledge_retriever=retriever,  # type: ignore[arg-type]
+    )
+    return result, retriever
+
+
+@pytest.mark.parametrize(
+    ("question", "model"),
+    [
+        ("AeroBook 14 外屏黑屏，怎么办？", "AERO-BOOK-14"),
+        ("AeroBook 14 16GB 版本黑屏怎么办？", "AERO-BOOK-14"),
+        ("ＡＥＲＯ＿ＢＯＯＫ－１６ 怎么充满？", "AERO-BOOK-16"),
+        ("Sonic Buds 2 Lite 配对怎么办？", "SONIC-BUDS-2-LITE"),
+        ("发票补寄的条件？", None),
+    ],
+)
+async def test_current_turn_model_overrides_wrong_retrieval_filter(
+    question: str, model: str | None
+) -> None:
+    state, retriever = await _run_proposal(
+        question,
+        PresalesToolProposal(
+            "search_knowledge_base", {"query": question, "product_model": "AeroBook 14"}
+        ),
+    )
+    assert state["outcome"] == "no_result"
+    assert len(retriever.calls) == 1
+    assert retriever.calls[0]["target_model"] == model
+    assert retriever.calls[0]["policy_only"] is (model is None)
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("声境 Sonic Buds 2 的蓝牙版本？", "SONIC-BUDS-2"),
+        ("MAG-CASE-X1 是什么材料，能磁吸吗？", "MAG-CASE-X1"),
+    ],
+)
+async def test_single_model_specs_use_catalog(question: str, expected: str) -> None:
+    state, retriever = await _run_proposal(
+        question, PresalesToolProposal("search_knowledge_base", {"query": question})
+    )
+    assert not retriever.calls
+    assert state["outcome"] == "found"
+    assert state["proposed_tools"] == [
+        {"name": "get_product_by_query", "arguments": {"query": expected}}
+    ]
+    assert state["tool_results"][0]["data"]["product"]["model_code"] == expected
+
+
+async def test_family_never_uses_snapshot_or_guessed_suffix() -> None:
+    state, _ = await _run_proposal(
+        "Nova X1 的屏幕多大？",
+        PresalesToolProposal("get_product_by_query", {"query": "NOVA-X1-PRO"}),
+    )
+    assert state["outcome"] == "clarify"
+    assert all(code in state["final_response"] for code in ("NOVA-X1-PRO", "NOVA-X1-AIR"))
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("Nova X1 Pro 黑色 256GB 价格？", "SKU-X1-256-BLK"),
+        ("Nova X1 Air 松林绿 512G 库存？", "SKU-X1A-512-GRN"),
+        ("查一下SKU-X1-512-SLV有货吗", "SKU-X1-512-SLV"),
+        ("ARC-PD-65 黑色含线版多少钱？", "SKU-ARC65-BLK"),
+        ("Nova X1 Pro 黑色 512G 多少钱？", None),
+        ("Nova X1 Pro 库存？", None),
+        ("Nova X1 Pro 不要黑色，多少钱？", None),
+        ("Nova X1 Air SKU-X1-256-BLK 有货吗？", None),
+        ("查SKU-X1-256-BLK和SKU-X1-512-SLV库存", None),
+        ("ARC-PD-65 黑色不含线版有货吗？", None),
+        ("ARC-PD-650 黑色有货吗？", None),
+    ],
+)
+async def test_stock_requires_unique_compatible_catalog_sku(
+    question: str, expected: str | None
+) -> None:
+    state, retriever = await _run_proposal(
+        question, PresalesToolProposal("check_sku_stock", {"sku_id": "SKU-INVENTED"})
+    )
+    assert not retriever.calls
+    assert "SKU-INVENTED" not in str(state)
+    if expected is None:
+        assert state["outcome"] == "clarify"
+        assert not state.get("tool_results")
+    else:
+        assert state["tool_results"][0]["data"]["sku_id"] == expected
+        assert state["proposed_tools"][0]["arguments"] == {"sku_id": expected}
+
+
+@pytest.mark.parametrize(
+    ("tool", "args", "error"),
+    [
+        ("check_sku_stock", {"sku_id": "X", "user_id": "USER-B"}, "forged_identity_argument"),
+        ("check_sku_stock", {"sku_id": ""}, "invalid_arguments"),
+        ("get_product_by_query", {"query": "X", "role": "customer"}, "forged_identity_argument"),
+        ("search_knowledge_base", {"query": "X", "as_of": 1}, "forged_filter_argument"),
+    ],
+)
+async def test_resolution_never_repairs_forged_or_invalid_proposals(
+    tool: str, args: dict[str, Any], error: str
+) -> None:
+    catalog = AsyncMock(spec=CatalogService)
+    state, retriever = await _run_proposal(
+        "Nova X1 Pro 黑色 256G 多少钱？", PresalesToolProposal(tool, args), catalog=catalog
+    )
+    assert state["outcome"] == "invalid_tool_args"
+    assert state["tool_results"][0]["error_code"] == error
+    assert not retriever.calls and not catalog.mock_calls
+    assert "USER-B" not in str(state)
+
+
+async def test_stock_resolution_rejects_reviewer_and_masks_catalog_failure() -> None:
+    catalog = AsyncMock(spec=CatalogService)
+    question = "Nova X1 Pro 黑色 256G 多少钱？"
+    proposal = PresalesToolProposal("check_sku_stock", {"sku_id": "SKU-INVENTED"})
+    state, _ = await _run_proposal(
+        question,
+        proposal,
+        catalog=catalog,
+        principal=Principal(user_id="R", role="reviewer", scope="review"),
+    )
+    assert state["tool_results"][0]["error_code"] == "forbidden_role"
+    assert not catalog.mock_calls
+    catalog.resolve_stock_sku.side_effect = SQLAlchemyError("synthetic 13812345678")
+    state, _ = await _run_proposal(question, proposal, catalog=catalog)
+    assert state["outcome"] == "no_result"
+    assert "13812345678" not in str(state)
+    catalog.check_sku_stock.assert_not_called()
 
 
 async def test_catalog_dev_cases_tool_selection_and_grounding() -> None:

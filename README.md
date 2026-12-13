@@ -30,6 +30,8 @@ uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
 
 **PR-06.5 评测**　[独立评测报告](./docs/M2_PR065_AUDIT.md) 包含真实开发集结果、失败案例和复现条件。执行 `uv run python -m evals.runners.m2_replay evals/reports/pr065/audit.json` 可在本地复核证据和阈值，无需密钥或数据库。
 
+**PR-06.6 复测**　[售前修复结果](./docs/M2_PR066_RECHECK.md) 对照同一开发集的业务断言、检索结果和输出校验，列出仍需在 PR-11 验证的风险。
+
 ---
 
 ## 2. 数据库迁移、检查点初始化与 Seed

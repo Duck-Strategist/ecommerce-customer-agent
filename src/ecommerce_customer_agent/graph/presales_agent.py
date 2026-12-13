@@ -6,9 +6,20 @@ import time
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
+from pydantic import BaseModel, ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 
 from ecommerce_customer_agent.auth.models import Principal
-from ecommerce_customer_agent.graph.llm import AgentLLMClient, _is_policy_question
+from ecommerce_customer_agent.graph.llm import (
+    STOCK_TERMS,
+    AgentLLMClient,
+    PresalesToolProposal,
+    _extract_ambiguous_family,
+    _extract_explicit_models,
+    _is_knowledge_question,
+    _is_policy_question,
+    explicit_sku_ids,
+)
 from ecommerce_customer_agent.graph.state import MAX_TURN_HOPS, AgentState
 from ecommerce_customer_agent.observability.masking import REDACTED, mask_value
 from ecommerce_customer_agent.prompts import load_prompts
@@ -18,12 +29,85 @@ from ecommerce_customer_agent.rag.retriever import (
 )
 from ecommerce_customer_agent.services.catalog_service import CatalogService
 from ecommerce_customer_agent.services.context_snapshot import ContextSnapshotService
-from ecommerce_customer_agent.tools.knowledge import search_knowledge_base
+from ecommerce_customer_agent.tools.knowledge import SearchKnowledgeBaseInput, search_knowledge_base
 from ecommerce_customer_agent.tools.presales import (
+    CheckSkuStockInput,
+    GetProductByQueryInput,
     check_sku_stock,
     compare_products,
     get_product_by_query,
 )
+
+_SINGLE_PRODUCT_INPUTS: dict[str, type[BaseModel]] = {
+    "get_product_by_query": GetProductByQueryInput,
+    "check_sku_stock": CheckSkuStockInput,
+    "search_knowledge_base": SearchKnowledgeBaseInput,
+}
+_SPEC_TERMS = ("规格", "参数", "材质", "材料", "磁吸", "芯片", "蓝牙版本", "重量", "内存", "容量")
+
+
+async def _ground_proposal(
+    proposal: PresalesToolProposal, text: str, catalog: CatalogService
+) -> PresalesToolProposal:
+    """Bind single-product proposals to the current turn before calling a read tool."""
+    schema = _SINGLE_PRODUCT_INPUTS.get(proposal.tool_name or "")
+    args = proposal.arguments or {}
+    if schema is not None:
+        try:
+            schema.model_validate(args)
+        except ValidationError:
+            # Never turn forged identity/filters or malformed input into a valid call.
+            # The original tool emits its normal structured rejection.
+            return proposal
+    elif proposal.tool_name is not None or args:
+        return proposal
+
+    models = _extract_explicit_models(text)
+    if len(models) > 1:
+        if proposal.tool_name == "check_sku_stock":
+            return PresalesToolProposal(
+                None, None, load_prompts().safe_fallbacks["presales_clarify_sku"]
+            )
+        return proposal
+    model = models[0] if models else None
+    family = None if model else _extract_ambiguous_family(text)
+    supplied = explicit_sku_ids(text)
+    if family and not supplied:
+        # Do not let the LLM or purchase history fill in a missing model suffix.
+        return PresalesToolProposal("get_product_by_query", {"query": family})
+    if (
+        _is_policy_question(text.lower())
+        and not model
+        and proposal.tool_name == "search_knowledge_base"
+    ):
+        return PresalesToolProposal("search_knowledge_base", {"query": args["query"]})
+
+    technical = _is_knowledge_question(text, text.lower())
+    stock = any(term in text for term in STOCK_TERMS)
+    if proposal.tool_name == "check_sku_stock" or (stock and not technical):
+        clarify = PresalesToolProposal(
+            None, None, load_prompts().safe_fallbacks["presales_clarify_sku"]
+        )
+        if not model and not supplied:
+            return clarify if proposal.tool_name == "check_sku_stock" else proposal
+        sku = await catalog.resolve_stock_sku(
+            text=text, model=model, family=family, supplied_ids=supplied
+        )
+        if sku:
+            return PresalesToolProposal("check_sku_stock", {"sku_id": sku})
+        return clarify
+
+    if model:
+        if proposal.tool_name == "search_knowledge_base":
+            if technical or not any(term in text for term in _SPEC_TERMS):
+                return PresalesToolProposal(
+                    "search_knowledge_base", {"query": args["query"], "product_model": model}
+                )
+        elif technical:
+            return proposal
+        return PresalesToolProposal("get_product_by_query", {"query": model})
+    return proposal
+
 
 CATALOG_SERVICE_CONFIG_KEY = "catalog_service"
 CONTEXT_SNAPSHOT_SERVICE_CONFIG_KEY = "context_snapshot_service"
@@ -143,6 +227,17 @@ async def run_presales_agent_node(
         rolling_summary=rolling_summary,
         user_context_snapshot=user_context_snapshot,
     )
+
+    if principal.role == "customer" and catalog_service is not None:
+        try:
+            proposal = await _ground_proposal(proposal, masked_input, catalog_service)
+        except SQLAlchemyError:
+            return {
+                "turn_guard_counter": hops,
+                "outcome": "no_result",
+                "final_response": prompts.safe_fallbacks["catalog_unavailable"],
+                "citations": [],
+            }
 
     if proposal.tool_name is None:
         return {

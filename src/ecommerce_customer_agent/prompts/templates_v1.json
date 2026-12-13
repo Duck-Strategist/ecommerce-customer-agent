@@ -19,6 +19,8 @@
     "no_evidence": "当前有效知识库中未检索到明确依据",
     "product_not_found": "未在商品目录中查询到对应的商品型号，请核对型号名称后再试。",
     "sku_not_found": "未查询到对应的商品规格（SKU），请核对型号与配置后再试。",
+    "presales_clarify_sku": "请核对具体型号、颜色、容量或套装，也可以直接提供商品规格编号（SKU），我再帮您查询实时库存和价格。",
+    "catalog_unavailable": "商品目录暂时不可用，请稍后再试。",
     "presales_clarify_model": "为了帮您准确查询，请明确具体商品型号（例如 NOVA-X1-PRO、NOVA-X1-AIR 或 AERO-BOOK-14）。",
     "presales_output_guardrail_fallback": "以上为系统实时核验的商品权威信息，请以核验结果为准。",
     "knowledge_unavailable": "知识库检索服务暂时不可用，请稍后重试或转人工客服。",

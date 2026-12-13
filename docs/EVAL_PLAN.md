@@ -189,6 +189,10 @@ uv run pytest tests/unit/test_m2_preflight.py tests/integration/test_m2_eval_see
 
 [实测报告与复现步骤](M2_PR065_AUDIT.md) 区分直接检索与 Agent 执行。前者按时点统计，后者每个开发问题执行一次，切换题选 T。保持 `--suite all` 和 Tier 1 离线。真实评测仅由显式的 `m2_live --live` 入口触发。命令成功退出表示采集完整，任务成功数见报告的 `summary.passed`。可用 `m2_replay` 在本地核验版本过滤、分母和阈值扫描。
 
+### 7.3 PR-06.6 修复后复测
+
+[修复后报告](M2_PR066_RECHECK.md)沿用原 21 条开发样本、原评测程序和原断言。工具匹配统计图实际派发的工具，包含服务端对模型提议的纠正。保留集仍单独用于 PR-11，不参与开发。无依据问题分别记录检索空结果和最终安全降级。
+
 ## 8. M1 评测交付检查
 
 - [ ] 三个 JSONL 文件共 8 条用例，均通过结构、引用和版本预检。

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
@@ -18,7 +19,7 @@ logger = get_logger(__name__)
 
 ModelTier = Literal["fast", "main"]
 _ORDER_ID_RE = re.compile(r"\b(ORD-[A-Za-z0-9_-]{1,32})\b", re.IGNORECASE)
-_SKU_ID_RE = re.compile(r"\b(SKU-[A-Za-z0-9_-]{2,32})\b", re.IGNORECASE)
+_SKU_ID_RE = re.compile(r"(?<![A-Z0-9_-])(SKU-[A-Z0-9_-]{2,60})(?![A-Z0-9_-])", re.I)
 _ERROR_CODE_RE = re.compile(r"\b(E\d{2,3})\b", re.IGNORECASE)
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```$", re.IGNORECASE | re.DOTALL)
 _BLOCKED_TRUE_HINT_RE = re.compile(r'"blocked"\s*:\s*true', re.IGNORECASE)
@@ -69,6 +70,7 @@ _POLICY_QUESTION_KEYWORDS = (
     "试点",
     "入口申请",
 )
+STOCK_TERMS = ("有货", "还有货", "缺货", "库存", "能下单", "卖多少", "多少钱", "报价", "价格")
 _PRESALES_CATALOG_KEYWORDS = (
     "参数",
     "对比",
@@ -89,14 +91,7 @@ _PRESALES_CATALOG_KEYWORDS = (
     "固态",
     "功率",
     "屏幕",
-    "有货",
-    "缺货",
-    "库存",
-    "能下单",
-    "卖多少",
-    "多少钱",
-    "报价",
-    "价格",
+    *STOCK_TERMS,
 )
 _PRESALES_KNOWLEDGE_KEYWORDS = (
     "提示",
@@ -146,17 +141,24 @@ _AMBIGUOUS_FAMILY_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Nova X1", ("nova x1", "星辰 x1")),
     ("AeroBook", ("aerobook", "极光 aerobook")),
     ("Arc PD", ("arc pd", "弧光 arc pd")),
-    ("Sonic Buds 2", ("sonic buds", "声境耳机")),
+    ("Sonic Buds", ("sonic buds", "声境耳机")),
 )
-_SKU_HINT_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("SKU-ARC65-BLK", ("arc-pd-65", "黑")),
-    ("SKU-X1A-512-GRN", ("x1 air", "512")),
-    ("SKU-X1A-512-GRN", ("x1 air", "松林绿")),
-    ("SKU-X1-256-BLK", ("x1 pro", "256")),
-    ("SKU-X1-256-BLK", ("x1 pro", "黑")),
-    ("SKU-X1-512-SLV", ("x1 pro", "512")),
-    ("SKU-X1-512-SLV", ("x1 pro", "银")),
-)
+
+
+def _alias_pattern(alias: str) -> re.Pattern[str]:
+    parts = re.split(r"[\s-]+", alias)
+    body = r"[\s_/-]*".join(re.escape(p) for p in parts)
+    return re.compile(r"(?<![a-z0-9_-])" + body + r"(?![a-z0-9_-])")
+
+
+_MODEL_ALIASES = [
+    (code, _alias_pattern(alias)) for code, aliases in _KNOWN_PRODUCT_PATTERNS for alias in aliases
+]
+_FAMILY_ALIASES = [
+    (family, _alias_pattern(alias))
+    for family, aliases in _AMBIGUOUS_FAMILY_PATTERNS
+    for alias in aliases
+]
 _SNAPSHOT_MODEL_RE = re.compile(r"\b([A-Z][A-Z0-9]+(?:-[A-Z0-9]+)+)\b")
 
 
@@ -217,20 +219,15 @@ class PresalesToolProposal:
 
 def _extract_explicit_models(text: str) -> list[str]:
     """Extract canonical product model codes explicitly mentioned in customer text."""
-    lowered = text.lower()
+    lowered = unicodedata.normalize("NFKC", text).lower()
     found: list[str] = []
     # Match longest/most-specific patterns first while avoiding double-matching
     # e.g. "sonic buds 2 lite" should not also match "sonic buds 2" unless both appear.
     consumed = lowered
-    for model_code, aliases in _KNOWN_PRODUCT_PATTERNS:
-        matched_alias: str | None = None
-        for alias in aliases:
-            if alias in consumed:
-                matched_alias = alias
-                break
-        if matched_alias is not None:
+    for model_code, pattern in _MODEL_ALIASES:
+        consumed, hits = pattern.subn(" ", consumed)
+        if hits and model_code not in found:
             found.append(model_code)
-            consumed = consumed.replace(matched_alias, " ")
 
     # Shorthand comparative phrases:
     # - "Nova X1 Pro 和 Air" -> NOVA-X1-PRO + NOVA-X1-AIR
@@ -247,13 +244,13 @@ def _extract_explicit_models(text: str) -> list[str]:
     if (
         "AERO-BOOK-14" in found
         and "AERO-BOOK-16" not in found
-        and re.search(r"(?<!\d)16(?!\d)", consumed)
+        and re.search(r"(?<!\d)16(?!\d|\s*[gt]b?)", consumed)
     ):
         found.append("AERO-BOOK-16")
     if (
         "AERO-BOOK-16" in found
         and "AERO-BOOK-14" not in found
-        and re.search(r"(?<!\d)14(?!\d)", consumed)
+        and re.search(r"(?<!\d)14(?!\d|\s*[gt]b?)", consumed)
     ):
         found.append("AERO-BOOK-14")
 
@@ -261,22 +258,16 @@ def _extract_explicit_models(text: str) -> list[str]:
 
 
 def _extract_ambiguous_family(text: str) -> str | None:
-    lowered = text.lower()
-    for canonical, aliases in _AMBIGUOUS_FAMILY_PATTERNS:
-        if any(alias in lowered for alias in aliases):
+    lowered = unicodedata.normalize("NFKC", text).lower()
+    for canonical, pattern in _FAMILY_ALIASES:
+        if pattern.search(lowered):
             return canonical
     return None
 
 
-def _extract_sku_id(text: str) -> str | None:
-    match = _SKU_ID_RE.search(text)
-    if match:
-        return match.group(1).upper()
-    lowered = text.lower()
-    for sku_id, tokens in _SKU_HINT_RULES:
-        if all(tok in lowered for tok in tokens):
-            return sku_id
-    return None
+def explicit_sku_ids(text: str) -> set[str]:
+    """Accept only SKU identifiers explicitly supplied in the current turn."""
+    return set(_SKU_ID_RE.findall(unicodedata.normalize("NFKC", text).upper()))
 
 
 def _extract_snapshot_models(user_context_snapshot: str) -> list[str]:
@@ -312,7 +303,8 @@ def _plan_presales_heuristic(
     lowered = safe_input.lower()
     explicit_models = _extract_explicit_models(safe_input)
     ambiguous_family = _extract_ambiguous_family(safe_input) if not explicit_models else None
-    sku_id = _extract_sku_id(safe_input)
+    supplied = explicit_sku_ids(safe_input)
+    sku_id = next(iter(supplied)) if len(supplied) == 1 else None
     snapshot_models = _extract_snapshot_models(user_context_snapshot)
 
     # 1. Knowledge / troubleshooting / policy questions -> search_knowledge_base
@@ -350,9 +342,7 @@ def _plan_presales_heuristic(
         return PresalesToolProposal(tool_name="search_knowledge_base", arguments=args)
 
     # 2. Real-time SKU stock & catalog price -> check_sku_stock
-    is_stock_or_price = any(
-        k in lowered for k in ("有货", "缺货", "库存", "能下单", "卖多少", "多少钱", "价格", "报价")
-    )
+    is_stock_or_price = any(k in lowered for k in STOCK_TERMS)
     if sku_id and is_stock_or_price:
         return PresalesToolProposal(tool_name="check_sku_stock", arguments={"sku_id": sku_id})
 

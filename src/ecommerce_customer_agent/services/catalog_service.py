@@ -102,6 +102,36 @@ class ProductDTO(BaseModel):
     max_price: Decimal | None = None
 
 
+_CAPACITY = re.compile(r"(?<!\d)(\d+)\s*([gt])b?(?![a-z])")
+_COLOR = re.compile(r"[黑白银灰红绿紫黄金粉橙棕青]|蓝(?!牙)")
+_BUNDLE = re.compile(r"不含线|含线|标准版|裸机|单机")
+
+
+def _variant_attributes(text: str) -> set[str]:
+    normalized = normalize_display_query(text).lower()
+    return (
+        set(_COLOR.findall(normalized))
+        | set(_BUNDLE.findall(normalized))
+        | {size + unit for size, unit in _CAPACITY.findall(normalized)}
+    )
+
+
+def _resolve_variant(product: ProductDTO, text: str, supplied_ids: set[str]) -> str | None:
+    """Require all stated variant attributes, even when an explicit SKU is present."""
+    if re.search(r"不要|除了|不是|不想|以外", text):
+        return None
+    # The product name may itself contain a color or network generation (e.g. 5G).
+    details = text.replace(product.name, "").replace("5G手机", "手机")
+    requested = _variant_attributes(details)
+    matches = [
+        sku.sku_id
+        for sku in product.skus
+        if (not supplied_ids or sku.sku_id.upper() in supplied_ids)
+        and requested <= _variant_attributes(sku.variant_name)
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
 class ProductQueryResultDTO(BaseModel):
     """Result of querying the product catalog by normalized model or keyword."""
 
@@ -330,6 +360,23 @@ class CatalogService:
             )
         products = await self._repository.list_all_products()
         return self._resolve_query_in_products(products, normalized_display)
+
+    async def resolve_stock_sku(
+        self, *, text: str, model: str | None, family: str | None, supplied_ids: set[str]
+    ) -> str | None:
+        """Resolve identifiers only. The stock tool must always re-read price and quantity."""
+        if len(supplied_ids) > 1 or (not model and not supplied_ids):
+            return None
+        lookup = await self.get_product_by_query(model or next(iter(supplied_ids)))
+        product = lookup.product
+        if product is None:
+            return None
+        code = normalize_match_key(product.model_code)
+        if model and code != normalize_match_key(model):
+            return None
+        if family and not code.startswith(normalize_match_key(family)):
+            return None
+        return _resolve_variant(product, text, supplied_ids)
 
     async def compare_products(self, queries: Sequence[str]) -> ProductComparisonDTO:
         """Compare 2+ products by aligning specs under identical units and Decimal prices.
