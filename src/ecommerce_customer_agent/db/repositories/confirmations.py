@@ -60,6 +60,29 @@ class UserConfirmationRepository:
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def get_by_consumed_turn(
+        self,
+        *,
+        user_id: str,
+        conversation_id: str,
+        consumed_client_message_id: str,
+        action_type: str | None = None,
+        for_update: bool = False,
+    ) -> UserConfirmation | None:
+        """Fetch confirmation consumed by ``consumed_client_message_id`` for this user."""
+        stmt = select(UserConfirmation).where(
+            UserConfirmation.user_id == user_id,
+            UserConfirmation.conversation_id == conversation_id,
+            UserConfirmation.consumed_client_message_id == consumed_client_message_id,
+        )
+        if action_type is not None:
+            stmt = stmt.where(UserConfirmation.action_type == action_type)
+        stmt = stmt.order_by(UserConfirmation.created_at.desc()).limit(1)
+        if for_update:
+            stmt = stmt.with_for_update()
+        result = await self._session.execute(stmt)
+        return result.scalar_one_or_none()
+
     async def get_by_id_for_user(
         self,
         *,

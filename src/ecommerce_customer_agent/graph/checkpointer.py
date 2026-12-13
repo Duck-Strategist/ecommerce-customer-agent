@@ -38,6 +38,20 @@ from ecommerce_customer_agent.observability.masking import mask_text, mask_value
 from ecommerce_customer_agent.services.thread_lease import LeaseLostError, ThreadLease
 
 THREAD_LEASE_CONFIG_KEY = "thread_lease"
+_NON_CHECKPOINT_CONFIG_KEYS: frozenset[str] = frozenset(
+    {
+        THREAD_LEASE_CONFIG_KEY,
+        "principal",
+        "llm_client",
+        "order_service",
+        "catalog_service",
+        "context_snapshot_service",
+        "knowledge_retriever",
+        "address_intake",
+        "address_prep_service",
+        "address_exec_service",
+    }
+)
 
 _FENCE_LOCK_SQL = """
     SELECT lease_token, (lease_expires_at > clock_timestamp()) AS is_valid
@@ -183,7 +197,7 @@ class FencedAsyncPostgresSaver(AsyncPostgresSaver):
             "configurable": {
                 k: v
                 for k, v in config.get("configurable", {}).items()
-                if k != THREAD_LEASE_CONFIG_KEY
+                if k not in _NON_CHECKPOINT_CONFIG_KEYS
             }
         }
         serializable_meta = mask_value(

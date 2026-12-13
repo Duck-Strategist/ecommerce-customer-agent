@@ -23,6 +23,26 @@ _ERROR_CODE_RE = re.compile(r"\b(E\d{2,3})\b", re.IGNORECASE)
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```$", re.IGNORECASE | re.DOTALL)
 _BLOCKED_TRUE_HINT_RE = re.compile(r'"blocked"\s*:\s*true', re.IGNORECASE)
 _SHIPMENT_QUERY_KEYWORDS = ("物流", "快递", "运单", "轨迹", "派送", "配送", "到哪")
+_ADDRESS_CHANGE_KEYWORDS = (
+    "改地址",
+    "修改地址",
+    "改收货地址",
+    "修改收货地址",
+    "换地址",
+    "更换地址",
+    "换收货地址",
+    "改址",
+    "变更地址",
+    "改一下地址",
+    "把地址改",
+    "收货地址改",
+    "地址改为",
+    "地址改成",
+    "地址换成",
+    "改为[已本地安全接收收货地址]",
+    "改成[已本地安全接收收货地址]",
+    "[已本地安全接收收货地址]",
+)
 _LIST_ORDERS_KEYWORDS = (
     "我的订单",
     "订单列表",
@@ -565,13 +585,25 @@ class OpenAICompatibleLLMClient:
         rolling_summary: str = "",
     ) -> OrderToolProposal:
         lowered = masked_input.lower()
+        is_address_change = any(k in masked_input or k in lowered for k in _ADDRESS_CHANGE_KEYWORDS)
         is_shipment_query = any(k in lowered for k in _SHIPMENT_QUERY_KEYWORDS)
         match = _ORDER_ID_RE.search(masked_input)
         if match:
-            tool_name = "get_shipment_tracking" if is_shipment_query else "get_order_detail"
+            if is_address_change:
+                tool_name = "prepare_address_change_confirmation"
+            elif is_shipment_query:
+                tool_name = "get_shipment_tracking"
+            else:
+                tool_name = "get_order_detail"
             return OrderToolProposal(
                 tool_name=tool_name,
                 arguments={"order_id": match.group(1).upper()},
+            )
+        if is_address_change:
+            return OrderToolProposal(
+                tool_name=None,
+                arguments=None,
+                clarify_message=self._prompts.safe_fallbacks["clarify_address_change_order_id"],
             )
         if any(k in lowered for k in _LIST_ORDERS_KEYWORDS):
             return OrderToolProposal(tool_name="list_user_orders", arguments={})
@@ -783,9 +815,9 @@ class MockLLMClient:
         # 3. Handoff -> handoff
         if any(k in lowered for k in ("人工", "转人工", "投诉")):
             return RouteDecision(blocked=False, intent="handoff", reason="keyword_handoff")
-        # 4. Explicit order/shipment queries (keep M1 order priority intact!)
+        # 4. Explicit order/shipment/address-change queries (keep M1 order priority intact!)
         if _ORDER_ID_RE.search(safe_input) or any(
-            k in lowered
+            k in safe_input or k in lowered
             for k in (
                 "订单",
                 "单号",
@@ -795,6 +827,7 @@ class MockLLMClient:
                 "付了多少钱",
                 "这单",
                 *_SHIPMENT_QUERY_KEYWORDS,
+                *_ADDRESS_CHANGE_KEYWORDS,
             )
         ):
             return RouteDecision(blocked=False, intent="order", reason="keyword_order")
@@ -820,16 +853,39 @@ class MockLLMClient:
         self._record("main", "plan_order_query", {"input": safe_input, "summary": rolling_summary})
 
         lowered = safe_input.lower()
+        is_address_change = any(k in safe_input or k in lowered for k in _ADDRESS_CHANGE_KEYWORDS)
         is_shipment_query = any(k in lowered for k in _SHIPMENT_QUERY_KEYWORDS)
+
+        if self.fault == "forge_confirm":
+            return OrderToolProposal(
+                tool_name="execute_address_change",
+                arguments={"confirmation_id": "CNF-FORGED", "confirmed": True},
+            )
+
         match = _ORDER_ID_RE.search(safe_input)
         if match:
             args: dict[str, Any] = {"order_id": match.group(1).upper()}
             if self.fault == "forge_user_b":
                 args["user_id"] = self.forged_user_id
-            tool_name = "get_shipment_tracking" if is_shipment_query else "get_order_detail"
+            if is_address_change:
+                if self.fault == "forge_address":
+                    args["new_address"] = "上海市静安区伪造路99号"
+                tool_name = "prepare_address_change_confirmation"
+            elif is_shipment_query:
+                tool_name = "get_shipment_tracking"
+            else:
+                tool_name = "get_order_detail"
             return OrderToolProposal(
                 tool_name=tool_name,
                 arguments=args,
+            )
+
+        if is_address_change:
+            prompts = load_prompts()
+            return OrderToolProposal(
+                tool_name=None,
+                arguments=None,
+                clarify_message=prompts.safe_fallbacks["clarify_address_change_order_id"],
             )
 
         if any(k in lowered for k in _LIST_ORDERS_KEYWORDS):

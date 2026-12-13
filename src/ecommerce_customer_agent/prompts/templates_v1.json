@@ -22,6 +22,10 @@
     "presales_clarify_model": "为了帮您准确查询，请明确具体商品型号（例如 NOVA-X1-PRO、NOVA-X1-AIR 或 AERO-BOOK-14）。",
     "presales_output_guardrail_fallback": "以上为系统实时核验的商品权威信息，请以核验结果为准。",
     "knowledge_unavailable": "知识库检索服务暂时不可用，请稍后重试或转人工客服。",
-    "presales_tool_invalid_args": "抱歉，当前售前查询参数校验未通过，请重新提供明确的商品型号或问题。"
+    "presales_tool_invalid_args": "抱歉，当前售前查询参数校验未通过，请重新提供明确的商品型号或问题。",
+    "clarify_address_change_order_id": "为了帮您准确修改收货地址，请提供您要修改的订单号（例如 ORD-1001）。",
+    "unrecoverable_restricted_input": "上一轮受限地址提交未完成，系统未保留原始地址明文。请发起新消息重新提供订单号与完整新收货地址。",
+    "no_pending_address_confirmation": "当前会话没有待确认的收货地址修改请求。如需修改，请提供订单号与完整新收货地址。",
+    "ambiguous_pending_address_confirmation": "当前会话存在多项待确认的收货地址修改请求，请明确指定要确认或取消的订单号。"
   }
 }

@@ -14,10 +14,21 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ecommerce_customer_agent.auth.models import Principal
 from ecommerce_customer_agent.db.models.conversation import Conversation, Message
+from ecommerce_customer_agent.db.repositories.confirmations import UserConfirmationRepository
 from ecommerce_customer_agent.guardrails.output_guardrail import sanitize_public_citations
 from ecommerce_customer_agent.observability.logging import get_logger
-from ecommerce_customer_agent.observability.masking import mask_text, mask_value
+from ecommerce_customer_agent.observability.masking import (
+    REDACTED_ADDRESS,
+    mask_text,
+    mask_value,
+)
 from ecommerce_customer_agent.prompts import load_prompts
+from ecommerce_customer_agent.services.address_change import (
+    ADDRESS_PLACEHOLDER,
+    AddressChangeExecutionService,
+    build_confirmation_summary_marker,
+    extract_confirmation_summary_id,
+)
 from ecommerce_customer_agent.services.conversation_service import (
     RiskLevel,
     compute_request_digest,
@@ -317,6 +328,26 @@ class ChatTurnService:
             guardrailed=_extract_guardrailed(assistant_msg.tool_summary),
         )
 
+    async def get_last_assistant_confirmation_summary_id(
+        self,
+        *,
+        conversation_id: str,
+        exclude_client_message_id: str | None = None,
+    ) -> str | None:
+        """Return confirmation_id iff the previous assistant turn displayed its summary."""
+        async with self._session_factory() as session:
+            stmt = select(Message).where(
+                Message.conversation_id == conversation_id,
+                Message.role == "assistant",
+            )
+            if exclude_client_message_id is not None:
+                stmt = stmt.where(Message.client_message_id != exclude_client_message_id)
+            stmt = stmt.order_by(Message.created_at.desc(), Message.message_id.desc()).limit(1)
+            last_assistant = (await session.execute(stmt)).scalar_one_or_none()
+        if last_assistant is None:
+            return None
+        return extract_confirmation_summary_id(last_assistant.tool_summary)
+
     async def prepare_turn(
         self,
         *,
@@ -327,17 +358,26 @@ class ChatTurnService:
         trace_id: str,
         lease: ThreadLease,
         has_pending_interrupt: InterruptChecker | None = None,
+        safe_content: str | None = None,
+        address_exec_service: AddressChangeExecutionService | None = None,
+        has_recoverable_restricted_input: bool = True,
     ) -> tuple[TurnResult | None, TurnExecutionInput | None]:
         """Inspect turn state and return either a replay/wait result or a fenced execution input.
 
         Any external/checkpoint interrupt probe runs strictly OUTSIDE SQLAlchemy transactions.
+        ``raw_content`` is used ONLY for HMAC-SHA256 ``request_digest``; ``safe_content`` (when
+        provided by local address intake) is what gets persisted and sent into LangGraph.
         """
         conversation_id = conversation.conversation_id
         thread_id = conversation.thread_id
         request_digest = compute_request_digest(raw_content, self._hmac_secret)
-        masked_content = mask_text(raw_content)
+        masked_content = mask_text(safe_content if safe_content is not None else raw_content)
 
         # Phase A: Inspect existing turn rows in a short transaction
+        recovery_action: tuple[str, Any] | None = None
+        existing_user_message_id: str | None = None
+        existing_user_content: str = ""
+
         async with self._session_factory() as session:
             user_msg, assistant_msg = await self._load_turn_messages(
                 session,
@@ -402,25 +442,256 @@ class ChatTurnService:
                         None,
                     )
 
-                # No committed assistant answer yet: re-run without duplicating user row
-                await assert_lease_held_in_tx(session, lease)
-                user_msg.turn_status = "running"
-                user_msg.trace_id = trace_id
-                await session.commit()
-                return (
-                    None,
-                    TurnExecutionInput(
-                        principal=principal,
+                existing_user_message_id = user_msg.message_id
+                existing_user_content = user_msg.content
+
+                # Extended unfinished-turn recovery for M2 address-change confirmations
+                if address_exec_service is not None:
+                    confirm_repo = UserConfirmationRepository(session)
+                    consumed_row = await confirm_repo.get_by_consumed_turn(
+                        user_id=principal.user_id,
                         conversation_id=conversation_id,
-                        thread_id=thread_id,
-                        client_message_id=client_message_id,
-                        user_message_id=user_msg.message_id,
-                        masked_content=user_msg.content,
-                        trace_id=trace_id,
-                        lease=lease,
-                        is_recovery_retry=True,
-                    ),
+                        consumed_client_message_id=client_message_id,
+                        action_type="address_change",
+                    )
+                    if consumed_row is not None and consumed_row.status == "confirmed":
+                        recovery_action = ("committed_execution", consumed_row.action_id)
+                    elif consumed_row is not None and consumed_row.status == "declined":
+                        recovery_action = (
+                            "committed_decline",
+                            {
+                                "confirmation_id": consumed_row.confirmation_id,
+                                "action_id": consumed_row.action_id,
+                                "order_id": str(consumed_row.action_payload.get("order_id") or ""),
+                            },
+                        )
+                    else:
+                        prepared_row = await confirm_repo.get_by_source_turn(
+                            conversation_id=conversation_id,
+                            source_client_message_id=client_message_id,
+                        )
+                        if (
+                            prepared_row is not None
+                            and prepared_row.user_id == principal.user_id
+                            and prepared_row.action_type == "address_change"
+                        ):
+                            recovery_action = (
+                                "committed_preparation",
+                                {
+                                    "confirmation_id": prepared_row.confirmation_id,
+                                    "action_id": prepared_row.action_id,
+                                    "order_id": str(
+                                        prepared_row.action_payload.get("order_id") or ""
+                                    ),
+                                    "original_address_masked": str(
+                                        prepared_row.action_payload.get("original_address_masked")
+                                        or REDACTED_ADDRESS
+                                    ),
+                                    "new_address_masked": str(
+                                        prepared_row.action_payload.get("new_address_masked")
+                                        or REDACTED_ADDRESS
+                                    ),
+                                    "expires_at": prepared_row.expires_at.isoformat(),
+                                    "status": prepared_row.status,
+                                },
+                            )
+
+                if recovery_action is None:
+                    has_stripped_placeholder = (
+                        ADDRESS_PLACEHOLDER in existing_user_content
+                        or REDACTED_ADDRESS in existing_user_content
+                    )
+                    if has_stripped_placeholder and not has_recoverable_restricted_input:
+                        recovery_action = ("unrecoverable_restricted_input", None)
+                    else:
+                        # No committed assistant answer yet: re-run without duplicating user row
+                        await assert_lease_held_in_tx(session, lease)
+                        user_msg.turn_status = "running"
+                        user_msg.trace_id = trace_id
+                        await session.commit()
+                        return (
+                            None,
+                            TurnExecutionInput(
+                                principal=principal,
+                                conversation_id=conversation_id,
+                                thread_id=thread_id,
+                                client_message_id=client_message_id,
+                                user_message_id=user_msg.message_id,
+                                masked_content=user_msg.content,
+                                trace_id=trace_id,
+                                lease=lease,
+                                is_recovery_retry=True,
+                            ),
+                        )
+
+        # Complete unfinished-turn crash recovery outside Phase A's read session
+        if recovery_action is not None and existing_user_message_id is not None:
+            recovery_kind, recovery_payload = recovery_action
+            recovery_turn_input = TurnExecutionInput(
+                principal=principal,
+                conversation_id=conversation_id,
+                thread_id=thread_id,
+                client_message_id=client_message_id,
+                user_message_id=existing_user_message_id,
+                masked_content=existing_user_content,
+                trace_id=trace_id,
+                lease=lease,
+                is_recovery_retry=True,
+            )
+
+            if recovery_kind == "committed_execution" and address_exec_service is not None:
+                recovered_dto = await address_exec_service.recover_committed_address_change(
+                    principal=principal,
+                    conversation_id=conversation_id,
+                    action_id=str(recovery_payload),
+                    consumed_client_message_id=client_message_id,
                 )
+                if recovered_dto is not None:
+                    committed = await self.commit_completed_turn(
+                        turn_input=recovery_turn_input,
+                        output=TurnExecutionOutput(
+                            content=recovered_dto.summary,
+                            risk_level="high",
+                            tool_summary=[recovered_dto.model_dump(mode="json")],
+                            citations=None,
+                            result_code="address_change_recovered",
+                            guardrailed=False,
+                        ),
+                        lease=lease,
+                        audit_actor_id="chat-turn-service",
+                        audit_action="chat_turn_recovered_execution",
+                    )
+                    return (
+                        TurnResult(
+                            conversation_id=committed.conversation_id,
+                            thread_id=committed.thread_id,
+                            client_message_id=committed.client_message_id,
+                            user_message_id=committed.user_message_id,
+                            assistant_message_id=committed.assistant_message_id,
+                            content=committed.content,
+                            risk_level=committed.risk_level,
+                            tool_summary=committed.tool_summary,
+                            citations=committed.citations,
+                            trace_id=trace_id,
+                            status="completed",
+                            result_code=committed.result_code,
+                            replayed=True,
+                            guardrailed=committed.guardrailed,
+                        ),
+                        None,
+                    )
+
+            if recovery_kind == "committed_decline" and isinstance(recovery_payload, dict):
+                decl_order_id = str(recovery_payload.get("order_id") or "")
+                decl_conf_id = str(recovery_payload.get("confirmation_id") or "")
+                decline_text = mask_text(
+                    f"已取消订单 {decl_order_id} 的收货地址修改确认"
+                    f"（确认编号：{decl_conf_id}），订单原收货地址保持不变。"
+                )
+                committed = await self.commit_completed_turn(
+                    turn_input=recovery_turn_input,
+                    output=TurnExecutionOutput(
+                        content=decline_text,
+                        risk_level="high",
+                        tool_summary=[{"kind": "address_change_declined", **recovery_payload}],
+                        citations=None,
+                        result_code="address_change_decline_recovered",
+                        guardrailed=False,
+                    ),
+                    lease=lease,
+                    audit_actor_id="chat-turn-service",
+                    audit_action="chat_turn_recovered_decline",
+                )
+                return (
+                    TurnResult(
+                        conversation_id=committed.conversation_id,
+                        thread_id=committed.thread_id,
+                        client_message_id=committed.client_message_id,
+                        user_message_id=committed.user_message_id,
+                        assistant_message_id=committed.assistant_message_id,
+                        content=committed.content,
+                        risk_level=committed.risk_level,
+                        tool_summary=committed.tool_summary,
+                        citations=committed.citations,
+                        trace_id=trace_id,
+                        status="completed",
+                        result_code=committed.result_code,
+                        replayed=True,
+                        guardrailed=committed.guardrailed,
+                    ),
+                    None,
+                )
+
+            if recovery_kind == "committed_preparation" and isinstance(recovery_payload, dict):
+                prep_order_id = str(recovery_payload["order_id"])
+                prep_conf_id = str(recovery_payload["confirmation_id"])
+                prep_action_id = str(recovery_payload["action_id"])
+                orig_masked = str(recovery_payload["original_address_masked"])
+                new_masked = str(recovery_payload["new_address_masked"])
+                prep_text = mask_text(
+                    f"已为您准备好订单 {prep_order_id} 的收货地址修改确认"
+                    f"（确认编号：{prep_conf_id}），"
+                    f"原地址：{orig_masked}，"
+                    f"拟修改为：{new_masked}。"
+                    "请核对后明确回复“确认”或“取消”。"
+                )
+                marker = build_confirmation_summary_marker(
+                    confirmation_id=prep_conf_id,
+                    action_id=prep_action_id,
+                    order_id=prep_order_id,
+                    reprompted=False,
+                )
+                committed = await self.commit_completed_turn(
+                    turn_input=recovery_turn_input,
+                    output=TurnExecutionOutput(
+                        content=prep_text,
+                        risk_level="high",
+                        tool_summary=[marker],
+                        citations=None,
+                        result_code="address_confirmation_recovered",
+                        guardrailed=False,
+                    ),
+                    lease=lease,
+                    audit_actor_id="chat-turn-service",
+                    audit_action="chat_turn_recovered_preparation",
+                )
+                return (
+                    TurnResult(
+                        conversation_id=committed.conversation_id,
+                        thread_id=committed.thread_id,
+                        client_message_id=committed.client_message_id,
+                        user_message_id=committed.user_message_id,
+                        assistant_message_id=committed.assistant_message_id,
+                        content=committed.content,
+                        risk_level=committed.risk_level,
+                        tool_summary=committed.tool_summary,
+                        citations=committed.citations,
+                        trace_id=trace_id,
+                        status="completed",
+                        result_code=committed.result_code,
+                        replayed=True,
+                        guardrailed=committed.guardrailed,
+                    ),
+                    None,
+                )
+
+            if recovery_kind == "unrecoverable_restricted_input":
+                prompts = load_prompts()
+                committed = await self.commit_completed_turn(
+                    turn_input=recovery_turn_input,
+                    output=TurnExecutionOutput(
+                        content=prompts.safe_fallbacks["unrecoverable_restricted_input"],
+                        risk_level="high",
+                        tool_summary=[{"kind": "unrecoverable_restricted_input"}],
+                        citations=None,
+                        result_code="unrecoverable_restricted_input",
+                        guardrailed=False,
+                    ),
+                    lease=lease,
+                    audit_actor_id="chat-turn-service",
+                    audit_action="chat_turn_unrecoverable_restricted_input",
+                )
+                return (committed, None)
 
         # Phase B (brand-new turn): Check suspended interrupt OUTSIDE any open DB transaction
         is_suspended = conversation.status == "awaiting_approval"
