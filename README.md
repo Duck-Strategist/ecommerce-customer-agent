@@ -2,7 +2,7 @@
 
 面向 3C 数码自营电商的全栈 AI 客服 Agent（LangGraph 有向状态图 + PostgreSQL 16 强事务与表级租约互斥 + FastAPI SSE）。
 
-规格基线见 [docs/SPEC.md](./docs/SPEC.md)，M1 实施与验收计划见 [docs/M1_PLAN.md](./docs/M1_PLAN.md)。
+规格基线见 [docs/SPEC.md](./docs/SPEC.md)。分阶段实施计划见 [M1 订单查询](./docs/M1_PLAN.md) 和 [M2 售前检索与订单履约](./docs/M2_PLAN.md)。
 
 ---
 
