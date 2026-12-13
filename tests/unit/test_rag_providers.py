@@ -280,3 +280,45 @@ async def test_rerank_provider_masks_sensitive_markers_on_network_error() -> Non
     assert exc.retryable is True
     assert _SENSITIVE_CUSTOM_KEY not in str(exc)
     assert _SENSITIVE_API_KEY not in str(exc)
+
+
+async def test_owned_client_preserves_v1_path_for_embeddings_and_rerank(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_urls.append(str(request.url))
+        if request.url.path.endswith("/embeddings"):
+            return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.5] * 1024}]})
+        return httpx.Response(200, json={"results": [{"index": 0, "relevance_score": 0.9}]})
+
+    orig_async_client = httpx.AsyncClient
+
+    def _patched_async_client(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
+        kwargs["transport"] = httpx.MockTransport(handler)
+        return orig_async_client(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", _patched_async_client)
+
+    embed_provider = SiliconFlowDenseEmbeddingProvider(
+        base_url="https://api.siliconflow.cn/v1",
+        api_key=SecretStr(_SENSITIVE_API_KEY),
+    )
+    rerank_provider = SiliconFlowRerankProvider(
+        base_url="https://api.siliconflow.cn/v1/",
+        api_key=SecretStr(_SENSITIVE_API_KEY),
+    )
+    try:
+        vectors = await embed_provider.embed_texts(["nova x1"])
+        reranked = await rerank_provider.rerank("nova x1", ["doc0"])
+    finally:
+        await embed_provider.aclose()
+        await rerank_provider.aclose()
+
+    assert len(vectors) == 1
+    assert reranked == [RerankResult(index=0, score=0.9)]
+    assert captured_urls == [
+        "https://api.siliconflow.cn/v1/embeddings",
+        "https://api.siliconflow.cn/v1/rerank",
+    ]

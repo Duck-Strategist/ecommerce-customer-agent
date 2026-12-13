@@ -175,3 +175,36 @@ async def test_lifespan_creates_and_closes_rag_platform_when_enabled(
 
     assert created.closed is True
     assert app.state.rag is None
+
+
+async def test_lifespan_shutdown_disposes_db_and_checkpoint_even_if_rag_aclose_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _FailingCloseRAGPlatform(_FakeRAGPlatform):
+        async def aclose(self) -> None:
+            raise RuntimeError("qdrant close failure")
+
+    class _TrackingDB(_FakeDB):
+        def __init__(self, settings: Settings) -> None:
+            super().__init__(settings, healthy=True)
+            self.disposed = False
+
+        async def dispose(self) -> None:
+            self.disposed = True
+
+    failing_rag = _FailingCloseRAGPlatform(healthy=True)
+    monkeypatch.setattr(RAGPlatform, "from_settings", staticmethod(lambda _s: failing_rag))
+
+    settings = Settings(_env_file=None, rag_enabled=True)  # type: ignore[call-arg]
+    tracking_db = _TrackingDB(settings)
+    app = create_app(settings, db_manager=tracking_db, configure_log=False)
+    app.state.checkpoint_pool.open = AsyncMock()
+    checkpoint_close = AsyncMock()
+    app.state.checkpoint_pool.close = checkpoint_close
+
+    async with app.router.lifespan_context(app):
+        assert app.state.rag is failing_rag
+
+    assert app.state.rag is None
+    checkpoint_close.assert_awaited_once()
+    assert tracking_db.disposed is True

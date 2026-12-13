@@ -206,7 +206,7 @@ class _SiliconFlowHTTPBase:
         }
 
     async def _post_json(self, path: str, payload: dict[str, Any]) -> Any:
-        url = f"{self._base_url}{path}" if not self._owns_client else path
+        url = f"{self._base_url}/{path.lstrip('/')}"
         secrets = self._secret_values()
         try:
             response = await self._client.post(

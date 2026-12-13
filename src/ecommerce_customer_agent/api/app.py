@@ -76,8 +76,12 @@ def create_app(
             yield
         finally:
             if owns_rag and getattr(app.state, "rag", None) is not None:
-                await app.state.rag.aclose()
-                app.state.rag = None
+                try:
+                    await app.state.rag.aclose()
+                except Exception as exc:
+                    logger.warning("rag_platform_shutdown_error", error=exc)
+                finally:
+                    app.state.rag = None
             shared_llm = getattr(app.state, "_shared_llm_client", None)
             if shared_llm is not None and hasattr(shared_llm, "aclose"):
                 await shared_llm.aclose()

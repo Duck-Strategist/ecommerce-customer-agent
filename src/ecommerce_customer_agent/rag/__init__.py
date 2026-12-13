@@ -1,1 +1,1 @@
-"""Hybrid RAG platform package (SPEC §4)."""
+"""Hybrid RAG package (SPEC §4)."""
