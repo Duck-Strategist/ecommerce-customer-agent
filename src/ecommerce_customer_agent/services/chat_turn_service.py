@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ecommerce_customer_agent.auth.models import Principal
 from ecommerce_customer_agent.db.models.conversation import Conversation, Message
+from ecommerce_customer_agent.guardrails.output_guardrail import sanitize_public_citations
 from ecommerce_customer_agent.observability.logging import get_logger
 from ecommerce_customer_agent.observability.masking import mask_text, mask_value
 from ecommerce_customer_agent.prompts import load_prompts
@@ -298,6 +299,7 @@ class ChatTurnService:
         trace_id: str,
         replayed: bool = True,
     ) -> TurnResult:
+        public_citations = sanitize_public_citations(assistant_msg.citations)
         return TurnResult(
             conversation_id=conversation_id,
             thread_id=thread_id,
@@ -307,7 +309,7 @@ class ChatTurnService:
             content=assistant_msg.content,
             risk_level=assistant_msg.risk_level,
             tool_summary=assistant_msg.tool_summary,
-            citations=assistant_msg.citations,
+            citations=public_citations or None,
             trace_id=trace_id,
             status="completed",
             result_code=assistant_msg.result_code or "ok",
@@ -531,7 +533,10 @@ class ChatTurnService:
             output.tool_summary,
             guardrailed=output.guardrailed,
         )
-        masked_citations = mask_value(output.citations) if output.citations is not None else None
+        public_citations = sanitize_public_citations(output.citations)
+        masked_citations: list[dict[str, Any]] | None = (
+            list(public_citations) if public_citations else None
+        )
 
         async with self._session_factory() as session:
             await assert_lease_held_in_tx(session, lease)

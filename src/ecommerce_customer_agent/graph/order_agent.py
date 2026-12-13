@@ -11,6 +11,16 @@ from langgraph.graph import END, START, StateGraph
 
 from ecommerce_customer_agent.auth.models import Principal
 from ecommerce_customer_agent.graph.llm import AgentLLMClient
+from ecommerce_customer_agent.graph.presales_agent import (
+    AS_OF_CONFIG_KEY,
+    CATALOG_SERVICE_CONFIG_KEY,
+    CONTEXT_SNAPSHOT_SERVICE_CONFIG_KEY,
+    KNOWLEDGE_RETRIEVER_CONFIG_KEY,
+    resolve_presales_deps,
+    resolve_turn_as_of,
+    run_compose_presales_node,
+    run_presales_agent_node,
+)
 from ecommerce_customer_agent.graph.state import (
     MAX_TURN_HOPS,
     ROLLING_SUMMARY_TRIGGER_MESSAGES,
@@ -18,6 +28,8 @@ from ecommerce_customer_agent.graph.state import (
 )
 from ecommerce_customer_agent.guardrails.input_guardrail import check_input_guardrail
 from ecommerce_customer_agent.guardrails.output_guardrail import (
+    validate_and_finalize_catalog_response,
+    validate_and_finalize_knowledge_response,
     validate_and_finalize_order_list_response,
     validate_and_finalize_order_response,
     validate_and_finalize_shipment_response,
@@ -25,6 +37,9 @@ from ecommerce_customer_agent.guardrails.output_guardrail import (
 )
 from ecommerce_customer_agent.observability.masking import REDACTED, mask_text, mask_value
 from ecommerce_customer_agent.prompts import load_prompts
+from ecommerce_customer_agent.rag.retriever import HybridKnowledgeRetriever
+from ecommerce_customer_agent.services.catalog_service import CatalogService
+from ecommerce_customer_agent.services.context_snapshot import ContextSnapshotService
 from ecommerce_customer_agent.services.order_service import OrderService
 from ecommerce_customer_agent.tools.orders import (
     get_order_detail,
@@ -54,12 +69,11 @@ def _sanitize_proposed_args(raw_args: dict[str, Any]) -> dict[str, Any]:
     return sanitized
 
 
-def _resolve_runtime_deps(
+def _resolve_principal_and_llm(
     config: RunnableConfig,
     *,
     default_llm: AgentLLMClient | None,
-    default_order_service: OrderService | None,
-) -> tuple[Principal, AgentLLMClient, OrderService]:
+) -> tuple[Principal, AgentLLMClient]:
     configurable = config.get("configurable", {})
     principal = configurable.get(PRINCIPAL_CONFIG_KEY)
     if not isinstance(principal, Principal):
@@ -69,6 +83,17 @@ def _resolve_runtime_deps(
     if llm is None:
         raise RuntimeError("Missing AgentLLMClient in graph configuration")
 
+    return principal, llm
+
+
+def _resolve_runtime_deps(
+    config: RunnableConfig,
+    *,
+    default_llm: AgentLLMClient | None,
+    default_order_service: OrderService | None,
+) -> tuple[Principal, AgentLLMClient, OrderService]:
+    principal, llm = _resolve_principal_and_llm(config, default_llm=default_llm)
+    configurable = config.get("configurable", {})
     order_service = configurable.get(ORDER_SERVICE_CONFIG_KEY) or default_order_service
     if order_service is None:
         raise RuntimeError("Missing OrderService in graph configuration")
@@ -81,22 +106,28 @@ def build_order_lookup_graph(
     checkpointer: BaseCheckpointSaver[Any] | None = None,
     default_llm: AgentLLMClient | None = None,
     default_order_service: OrderService | None = None,
+    default_catalog_service: CatalogService | None = None,
+    default_context_snapshot_service: ContextSnapshotService | None = None,
+    default_knowledge_retriever: HybridKnowledgeRetriever | None = None,
 ) -> Any:
-    """Compile the M1 guarded LangGraph order lookup workflow.
+    """Compile the guarded LangGraph workflow for order lookup and presales/RAG chat.
 
-    Graph topology:
+    Graph topology (both order and presales paths stay within MAX_TURN_HOPS = 6):
       prepare_turn -> input_guardrail -> (blocked -> output_guardrail | stateful_router)
-      stateful_router -> (order -> order_query_agent | disabled -> output_guardrail)
+      stateful_router -> (order | presales | disabled -> output_guardrail)
       order_query_agent -> (found -> compose_explanation -> output_guardrail | output_guardrail)
+      presales_agent -> (found -> compose_presales_explanation -> output_guardrail | out)
       output_guardrail -> END
     """
     prompts = load_prompts()
 
     async def prepare_turn_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
-        principal, llm, _ = _resolve_runtime_deps(
+        principal, llm = _resolve_principal_and_llm(config, default_llm=default_llm)
+        _, snapshot_service, _ = resolve_presales_deps(
             config,
-            default_llm=default_llm,
-            default_order_service=default_order_service,
+            default_catalog_service=default_catalog_service,
+            default_context_snapshot_service=default_context_snapshot_service,
+            default_knowledge_retriever=default_knowledge_retriever,
         )
         messages: list[BaseMessage] = list(state.get("messages", []))
         last_human = next(
@@ -112,12 +143,21 @@ def build_order_lookup_graph(
             if older_texts:
                 rolling_summary = await llm.summarize_history(masked_messages=older_texts)
 
+        # Load read-only customer context snapshot on demand when configured and empty
+        existing_snapshot = str(state.get("user_context_snapshot", ""))
+        user_context_snapshot = existing_snapshot
+        if snapshot_service is not None and not existing_snapshot.strip():
+            user_context_snapshot = await snapshot_service.load_or_refresh(
+                principal,
+                existing_snapshot=existing_snapshot,
+            )
+
         # Reset per-turn facts, citations, flags, and hop counter on every turn
         return {
             "user_id": principal.user_id,
-            "user_context_snapshot": "",  # M1 spec: empty snapshot
+            "user_context_snapshot": user_context_snapshot,
             "rolling_summary": rolling_summary,
-            "response_risk_level": "high",  # M1 defaults all replies to buffered high-risk path
+            "response_risk_level": "high",  # Buffered high-risk path by default
             "turn_guard_counter": 1,
             "tool_facts": [],
             "citations": [],
@@ -174,10 +214,12 @@ def build_order_lookup_graph(
                 "guardrail_flags": [*state.get("guardrail_flags", []), "max_hops_exceeded"],
             }
 
-        _, llm, _ = _resolve_runtime_deps(
+        _, llm = _resolve_principal_and_llm(config, default_llm=default_llm)
+        catalog_service, _, knowledge_retriever = resolve_presales_deps(
             config,
-            default_llm=default_llm,
-            default_order_service=default_order_service,
+            default_catalog_service=default_catalog_service,
+            default_context_snapshot_service=default_context_snapshot_service,
+            default_knowledge_retriever=default_knowledge_retriever,
         )
         decision = await llm.route_intent(
             masked_input=str(state.get("turn_input_text", "")),
@@ -194,6 +236,19 @@ def build_order_lookup_graph(
                 "guardrailed": True,
             }
 
+        if decision.intent == "presales":
+            if catalog_service is None and knowledge_retriever is None:
+                return {
+                    "turn_guard_counter": hops,
+                    "current_intent": "presales",
+                    "outcome": "disabled_feature",
+                    "final_response": prompts.safe_fallbacks["feature_disabled_m1"],
+                }
+            return {
+                "turn_guard_counter": hops,
+                "current_intent": "presales",
+            }
+
         if decision.intent != "order":
             return {
                 "turn_guard_counter": hops,
@@ -208,8 +263,11 @@ def build_order_lookup_graph(
         }
 
     def route_after_router(state: AgentState) -> str:
-        if state.get("current_intent") == "order" and state.get("outcome") is None:
-            return "order_query_agent"
+        if state.get("outcome") is None:
+            if state.get("current_intent") == "order":
+                return "order_query_agent"
+            if state.get("current_intent") == "presales":
+                return "presales_agent"
         return "output_guardrail"
 
     async def order_query_agent_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
@@ -351,15 +409,62 @@ def build_order_lookup_graph(
         )
         return {"turn_guard_counter": hops, "llm_draft": draft}
 
+    async def presales_agent_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+        principal, llm = _resolve_principal_and_llm(config, default_llm=default_llm)
+        catalog_service, _, knowledge_retriever = resolve_presales_deps(
+            config,
+            default_catalog_service=default_catalog_service,
+            default_context_snapshot_service=default_context_snapshot_service,
+            default_knowledge_retriever=default_knowledge_retriever,
+        )
+        return await run_presales_agent_node(
+            state,
+            config,
+            principal=principal,
+            llm=llm,
+            catalog_service=catalog_service,
+            knowledge_retriever=knowledge_retriever,
+        )
+
+    def route_after_presales_agent(state: AgentState) -> str:
+        if state.get("outcome") == "found":
+            return "compose_presales_explanation"
+        return "output_guardrail"
+
+    async def compose_presales_explanation_node(
+        state: AgentState, config: RunnableConfig
+    ) -> dict[str, Any]:
+        _, llm = _resolve_principal_and_llm(config, default_llm=default_llm)
+        return await run_compose_presales_node(state, llm=llm)
+
     async def output_guardrail_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         hops = int(state.get("turn_guard_counter", 0)) + 1
         existing_flags = list(state.get("guardrail_flags", []))
         was_guardrailed = bool(state.get("guardrailed", False))
+        public_citations: list[dict[str, Any]] = []
 
         if state.get("outcome") == "found" and state.get("tool_facts"):
             fact = state["tool_facts"][0]
             draft = str(state.get("llm_draft", ""))
-            if "orders" in fact:
+            if "_presales_tool" in fact:
+                presales_tool = str(fact["_presales_tool"])
+                raw_payload = fact.get("payload")
+                payload: dict[str, Any] = raw_payload if isinstance(raw_payload, dict) else {}
+                if presales_tool == "search_knowledge_base":
+                    turn_as_of = int(fact.get("as_of") or resolve_turn_as_of(config))
+                    checked = validate_and_finalize_knowledge_response(
+                        payload,
+                        draft,
+                        turn_as_of=turn_as_of,
+                    )
+                    public_citations = list(checked.citations)
+                else:
+                    checked = validate_and_finalize_catalog_response(
+                        presales_tool,
+                        payload,
+                        draft,
+                    )
+            elif "orders" in fact:
                 checked = validate_and_finalize_order_list_response(fact, draft)
             elif "shipped" in fact:
                 checked = validate_and_finalize_shipment_response(fact, draft)
@@ -382,6 +487,7 @@ def build_order_lookup_graph(
         return {
             "turn_guard_counter": hops,
             "final_response": final_text,
+            "citations": public_citations,
             "guardrail_flags": flags,
             "guardrailed": guardrailed,
             "messages": [ai_msg],
@@ -393,6 +499,8 @@ def build_order_lookup_graph(
     builder.add_node("stateful_router", stateful_router_node)
     builder.add_node("order_query_agent", order_query_agent_node)
     builder.add_node("compose_explanation", compose_explanation_node)
+    builder.add_node("presales_agent", presales_agent_node)
+    builder.add_node("compose_presales_explanation", compose_presales_explanation_node)
     builder.add_node("output_guardrail", output_guardrail_node)
 
     builder.add_edge(START, "prepare_turn")
@@ -410,6 +518,7 @@ def build_order_lookup_graph(
         route_after_router,
         {
             "order_query_agent": "order_query_agent",
+            "presales_agent": "presales_agent",
             "output_guardrail": "output_guardrail",
         },
     )
@@ -422,6 +531,27 @@ def build_order_lookup_graph(
         },
     )
     builder.add_edge("compose_explanation", "output_guardrail")
+    builder.add_conditional_edges(
+        "presales_agent",
+        route_after_presales_agent,
+        {
+            "compose_presales_explanation": "compose_presales_explanation",
+            "output_guardrail": "output_guardrail",
+        },
+    )
+    builder.add_edge("compose_presales_explanation", "output_guardrail")
     builder.add_edge("output_guardrail", END)
 
     return builder.compile(checkpointer=checkpointer)
+
+
+__all__ = [
+    "AS_OF_CONFIG_KEY",
+    "CATALOG_SERVICE_CONFIG_KEY",
+    "CONTEXT_SNAPSHOT_SERVICE_CONFIG_KEY",
+    "KNOWLEDGE_RETRIEVER_CONFIG_KEY",
+    "LLM_CLIENT_CONFIG_KEY",
+    "ORDER_SERVICE_CONFIG_KEY",
+    "PRINCIPAL_CONFIG_KEY",
+    "build_order_lookup_graph",
+]
