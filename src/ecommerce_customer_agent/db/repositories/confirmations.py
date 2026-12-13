@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ecommerce_customer_agent.db.models.audit_log import AuditLog
 from ecommerce_customer_agent.db.models.confirmation import UserConfirmation
 
 
@@ -178,3 +179,157 @@ class UserConfirmationRepository:
         await self._session.flush()
         await self._session.refresh(row)
         return row
+
+    async def get_by_action_id_for_conversation(
+        self,
+        *,
+        user_id: str,
+        conversation_id: str,
+        action_id: str,
+        for_update: bool = False,
+    ) -> UserConfirmation | None:
+        """Fetch a confirmation scoped strictly to ``(user_id, conversation_id, action_id)``."""
+        stmt = select(UserConfirmation).where(
+            UserConfirmation.action_id == action_id,
+            UserConfirmation.conversation_id == conversation_id,
+            UserConfirmation.user_id == user_id,
+        )
+        if for_update:
+            stmt = stmt.with_for_update()
+        result = await self._session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def is_expired_now(
+        self,
+        *,
+        confirmation_id: str,
+        user_id: str,
+        conversation_id: str,
+    ) -> bool:
+        """Check whether ``expires_at <= clock_timestamp()`` using PostgreSQL's clock."""
+        result = await self._session.execute(
+            text(
+                """
+                SELECT (expires_at <= clock_timestamp()) AS is_expired
+                FROM user_confirmations
+                WHERE confirmation_id = :confirmation_id
+                  AND user_id = :user_id
+                  AND conversation_id = :conversation_id
+                """
+            ),
+            {
+                "confirmation_id": confirmation_id,
+                "user_id": user_id,
+                "conversation_id": conversation_id,
+            },
+        )
+        row = result.first()
+        if row is None:
+            return True
+        return bool(row[0])
+
+    async def claim_pending_confirmation(
+        self,
+        *,
+        confirmation_id: str,
+        user_id: str,
+        conversation_id: str,
+        action_id: str,
+        consumed_client_message_id: str,
+    ) -> datetime | None:
+        """Atomically claim a pending, unexpired confirmation (SPEC §5.3).
+
+        Returns ``confirmed_at`` (UTC) iff ``rowcount == 1``, else ``None``.
+        """
+        result = await self._session.execute(
+            text(
+                """
+                UPDATE user_confirmations
+                SET status = 'confirmed',
+                    consumed_client_message_id = :consumed_client_message_id,
+                    confirmed_at = clock_timestamp()
+                WHERE confirmation_id = :confirmation_id
+                  AND user_id = :user_id
+                  AND conversation_id = :conversation_id
+                  AND action_id = :action_id
+                  AND status = 'pending'
+                  AND expires_at > clock_timestamp()
+                RETURNING confirmed_at
+                """
+            ),
+            {
+                "confirmation_id": confirmation_id,
+                "user_id": user_id,
+                "conversation_id": conversation_id,
+                "action_id": action_id,
+                "consumed_client_message_id": consumed_client_message_id,
+            },
+        )
+        rows = list(result.fetchall())
+        if len(rows) != 1:
+            return None
+        confirmed_at: datetime = rows[0][0]
+        return confirmed_at.astimezone(UTC)
+
+    async def transition_pending_status(
+        self,
+        *,
+        confirmation_id: str,
+        user_id: str,
+        conversation_id: str,
+        new_status: Literal["expired", "invalidated", "declined"],
+        consumed_client_message_id: str | None = None,
+    ) -> bool:
+        """Conditionally transition a ``pending`` confirmation to a non-confirmed terminal state."""
+        result = await self._session.execute(
+            text(
+                """
+                UPDATE user_confirmations
+                SET status = :new_status,
+                    consumed_client_message_id = COALESCE(
+                        :consumed_client_message_id,
+                        consumed_client_message_id
+                    )
+                WHERE confirmation_id = :confirmation_id
+                  AND user_id = :user_id
+                  AND conversation_id = :conversation_id
+                  AND status = 'pending'
+                """
+            ),
+            {
+                "new_status": new_status,
+                "consumed_client_message_id": consumed_client_message_id,
+                "confirmation_id": confirmation_id,
+                "user_id": user_id,
+                "conversation_id": conversation_id,
+            },
+        )
+        rowcount = int(getattr(result, "rowcount", 0) or 0)
+        return rowcount == 1
+
+    async def find_executed_address_change_audit(
+        self,
+        *,
+        user_id: str,
+        order_id: str,
+        confirmation_id: str,
+        action_id: str,
+        consumed_client_message_id: str,
+    ) -> AuditLog | None:
+        """Locate the committed ``address_change_executed`` audit row for business replay."""
+        stmt = (
+            select(AuditLog)
+            .where(
+                AuditLog.actor_id == user_id,
+                AuditLog.action == "address_change_executed",
+                AuditLog.resource_type == "order",
+                AuditLog.resource_id == order_id,
+                AuditLog.detail["confirmation_id"].astext == confirmation_id,
+                AuditLog.detail["action_id"].astext == action_id,
+                AuditLog.detail["consumed_client_message_id"].astext == consumed_client_message_id,
+            )
+            .order_by(AuditLog.created_at.desc())
+            .limit(1)
+        )
+        result = await self._session.execute(stmt)
+        return result.scalar_one_or_none()

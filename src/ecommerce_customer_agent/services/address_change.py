@@ -21,7 +21,9 @@ from ecommerce_customer_agent.auth.crypto import (
 )
 from ecommerce_customer_agent.auth.models import Principal
 from ecommerce_customer_agent.config import Settings
+from ecommerce_customer_agent.db.models.audit_log import AuditLog
 from ecommerce_customer_agent.db.models.confirmation import UserConfirmation
+from ecommerce_customer_agent.db.models.order import Order
 from ecommerce_customer_agent.db.repositories.confirmations import UserConfirmationRepository
 from ecommerce_customer_agent.db.repositories.conversations import ConversationRepository
 from ecommerce_customer_agent.db.repositories.orders import OrderRepository
@@ -1007,4 +1009,1002 @@ class AddressChangePreparationService:
             new_address_masked=new_address_masked,
             replayed=False,
             invalidated_confirmation_ids=invalidated_ids,
+        )
+
+
+class AddressChangeExecutionDTO(BaseModel):
+    """Sanitized result of executing, replaying, or declining a confirmed address change.
+
+    Contains ONLY identifiers, status, timestamps, and masked address summaries —
+    NEVER raw address plaintext or Fernet ciphertext.
+    """
+
+    ok: bool
+    error_code: str | None = None
+    summary: str
+    confirmation_id: str | None = None
+    action_id: str | None = None
+    action_type: str = "address_change"
+    order_id: str | None = None
+    confirmation_status: str | None = None
+    consumed_client_message_id: str | None = None
+    original_address_masked: str | None = None
+    new_address_masked: str | None = None
+    confirmed_at: datetime | None = None
+    replayed: bool = False
+    requires_reconfirmation: bool = False
+    audit_id: str | None = None
+
+
+def _build_replayed_execution_dto(
+    confirmation: UserConfirmation,
+    audit_entry: AuditLog | None,
+) -> AddressChangeExecutionDTO:
+    """Reconstruct exact masked result of a committed execution from confirmation + audit.
+
+    NEVER reads or reconstructs from ``orders.shipping_address``, because a
+    later address change may have mutated the order's current shipping address.
+    """
+    audit_detail = audit_entry.detail if audit_entry is not None else {}
+    order_id = str(
+        audit_detail.get("order_id") or confirmation.action_payload.get("order_id") or ""
+    )
+    original_masked = str(
+        audit_detail.get("original_address_masked")
+        or confirmation.action_payload.get("original_address_masked")
+        or REDACTED_ADDRESS
+    )
+    new_masked = str(
+        audit_detail.get("new_address_masked")
+        or confirmation.action_payload.get("new_address_masked")
+        or REDACTED_ADDRESS
+    )
+    return AddressChangeExecutionDTO(
+        ok=True,
+        error_code=None,
+        summary=mask_text(
+            f"订单 {order_id} 的收货地址已修改完成（确认编号：{confirmation.confirmation_id}），"
+            f"原地址：{original_masked}，已修改为：{new_masked}。"
+        ),
+        confirmation_id=confirmation.confirmation_id,
+        action_id=confirmation.action_id,
+        action_type=confirmation.action_type,
+        order_id=order_id or None,
+        confirmation_status=confirmation.status,
+        consumed_client_message_id=confirmation.consumed_client_message_id,
+        original_address_masked=original_masked,
+        new_address_masked=new_masked,
+        confirmed_at=confirmation.confirmed_at,
+        replayed=True,
+        requires_reconfirmation=False,
+        audit_id=audit_entry.audit_id if audit_entry is not None else None,
+    )
+
+
+class AddressChangeExecutionService:
+    """Execute, decline, and replay confirmed address changes in short PG transactions.
+
+    Enforces strict lock order inside the write transaction:
+    ``thread_execution_leases`` -> ``orders`` -> ``user_confirmations``.
+    """
+
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        cipher: AddressCipher,
+        *,
+        hmac_secret: str | bytes,
+    ) -> None:
+        self._session_factory = session_factory
+        self._cipher = cipher
+        self._hmac_secret = hmac_secret
+
+    @classmethod
+    def from_settings(
+        cls,
+        session_factory: async_sessionmaker[AsyncSession],
+        settings: Settings,
+    ) -> AddressChangeExecutionService:
+        """Build execution service from application settings."""
+        return cls(
+            session_factory=session_factory,
+            cipher=AddressCipher.from_settings(settings),
+            hmac_secret=settings.hmac_signing_secret.get_secret_value(),
+        )
+
+    async def recover_committed_address_change(
+        self,
+        *,
+        principal: Principal,
+        conversation_id: str,
+        action_id: str,
+        consumed_client_message_id: str,
+    ) -> AddressChangeExecutionDTO | None:
+        """Recover a previously committed address-change result for the original consuming turn.
+
+        Read-only: locates the committed ``user_confirmations`` row and its
+        corresponding ``address_change_executed`` audit log entry, reconstructing
+        the exact masked result of THAT execution without reading ``orders.shipping_address``
+        or writing any new rows. Returns ``None`` if no matching committed execution exists.
+        """
+        if principal.role != "customer":
+            raise PermissionError(
+                "Only customer principals may recover committed address change results"
+            )
+        normalized_action_id = action_id.strip()
+        normalized_consumed_msg_id = consumed_client_message_id.strip()
+        if not normalized_action_id or not normalized_consumed_msg_id:
+            return None
+
+        async with self._session_factory() as session:
+            conv_repo = ConversationRepository(session)
+            conversation = await conv_repo.get_by_id_for_user(
+                user_id=principal.user_id,
+                conversation_id=conversation_id,
+            )
+            if conversation is None:
+                raise ConversationNotFoundError(conversation_id)
+
+            confirm_repo = UserConfirmationRepository(session)
+            confirmation = await confirm_repo.get_by_action_id_for_conversation(
+                user_id=principal.user_id,
+                conversation_id=conversation.conversation_id,
+                action_id=normalized_action_id,
+                for_update=False,
+            )
+            if (
+                confirmation is None
+                or confirmation.action_type != "address_change"
+                or confirmation.status != "confirmed"
+                or confirmation.consumed_client_message_id != normalized_consumed_msg_id
+            ):
+                return None
+
+            order_id = str(confirmation.action_payload.get("order_id") or "")
+            audit_entry = (
+                await confirm_repo.find_executed_address_change_audit(
+                    user_id=principal.user_id,
+                    order_id=order_id,
+                    confirmation_id=confirmation.confirmation_id,
+                    action_id=confirmation.action_id,
+                    consumed_client_message_id=normalized_consumed_msg_id,
+                )
+                if order_id
+                else None
+            )
+            return _build_replayed_execution_dto(confirmation, audit_entry)
+
+    async def execute_address_change(
+        self,
+        *,
+        principal: Principal,
+        conversation_id: str,
+        consumed_client_message_id: str,
+        lease: ThreadLease,
+        trace_id: str,
+        confirmation_id: str | None = None,
+        action_id: str | None = None,
+        expected_new_address_digest: str | None = None,
+    ) -> AddressChangeExecutionDTO:
+        """Apply a server-verified confirmed address change exactly once (SPEC §5.3).
+
+        Performs a lock-free metadata lookup first so that the short write
+        transaction acquires locks in strict deterministic order:
+        ``thread_execution_leases`` -> ``orders`` -> ``user_confirmations``.
+        """
+        if principal.role != "customer":
+            raise PermissionError("Only customer principals may execute address changes")
+
+        normalized_consumed_msg_id = consumed_client_message_id.strip()
+        if not normalized_consumed_msg_id:
+            return AddressChangeExecutionDTO(
+                ok=False,
+                error_code="invalid_consumed_message_id",
+                summary="当前轮次缺少有效的消息标识，无法执行收货地址修改。",
+            )
+
+        normalized_confirmation_id = confirmation_id.strip() if confirmation_id else None
+        normalized_action_id = action_id.strip() if action_id else None
+        if not normalized_confirmation_id and not normalized_action_id:
+            return AddressChangeExecutionDTO(
+                ok=False,
+                error_code="invalid_confirmation_id",
+                summary="缺少明确的确认标识，无法执行收货地址修改。",
+            )
+
+        # Phase 1: lock-free metadata lookup to determine deterministic lock targets
+        async with self._session_factory() as read_session:
+            conv_repo = ConversationRepository(read_session)
+            conversation = await conv_repo.get_by_id_for_user(
+                user_id=principal.user_id,
+                conversation_id=conversation_id,
+            )
+            if conversation is None:
+                raise ConversationNotFoundError(conversation_id)
+            resolved_conversation_id = conversation.conversation_id
+            if lease.thread_id != conversation.thread_id:
+                raise LeaseLostError(lease.thread_id, "thread_mismatch")
+
+            read_confirm_repo = UserConfirmationRepository(read_session)
+            meta: UserConfirmation | None
+            if normalized_confirmation_id is not None:
+                meta = await read_confirm_repo.get_by_id_for_user(
+                    user_id=principal.user_id,
+                    conversation_id=resolved_conversation_id,
+                    confirmation_id=normalized_confirmation_id,
+                    for_update=False,
+                )
+                if (
+                    meta is not None
+                    and normalized_action_id is not None
+                    and meta.action_id != normalized_action_id
+                ):
+                    meta = None
+            else:
+                assert normalized_action_id is not None
+                meta = await read_confirm_repo.get_by_action_id_for_conversation(
+                    user_id=principal.user_id,
+                    conversation_id=resolved_conversation_id,
+                    action_id=normalized_action_id,
+                    for_update=False,
+                )
+
+            target_confirmation_id = meta.confirmation_id if meta is not None else None
+            target_order_id_raw = meta.action_payload.get("order_id") if meta is not None else None
+            target_order_id = (
+                target_order_id_raw
+                if isinstance(target_order_id_raw, str) and target_order_id_raw.strip()
+                else None
+            )
+
+        # Phase 2: short write transaction with strict lock order:
+        # 1. thread_execution_leases -> 2. orders -> 3. user_confirmations
+        async with self._session_factory() as session:
+            try:
+                await assert_lease_held_in_tx(session, lease)
+
+                if target_confirmation_id is None:
+                    await session.rollback()
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code="confirmation_not_found",
+                        summary="未找到对应的本人待确认记录，无法执行收货地址修改。",
+                    )
+
+                order_repo = OrderRepository(session)
+                order: Order | None = None
+                if target_order_id is not None:
+                    order = await order_repo.get_by_id_for_user_for_update(
+                        user_id=principal.user_id,
+                        order_id=target_order_id,
+                    )
+
+                confirm_repo = UserConfirmationRepository(session)
+                confirmation = await confirm_repo.get_by_id_for_user(
+                    user_id=principal.user_id,
+                    conversation_id=resolved_conversation_id,
+                    confirmation_id=target_confirmation_id,
+                    for_update=True,
+                )
+                if confirmation is None or (
+                    normalized_action_id is not None
+                    and confirmation.action_id != normalized_action_id
+                ):
+                    await session.rollback()
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code="confirmation_not_found",
+                        summary="未找到对应的本人待确认记录，无法执行收货地址修改。",
+                    )
+
+                conf_id = confirmation.confirmation_id
+                conf_action_id = confirmation.action_id
+                conf_action_type = confirmation.action_type
+                conf_status = confirmation.status
+                conf_consumed_msg_id = confirmation.consumed_client_message_id
+                ord_id = order.order_id if order is not None else None
+                ord_status = order.status if order is not None else None
+
+                if conf_action_type not in _ENABLED_M2_ACTION_TYPES:
+                    await session.rollback()
+                    raise UnsupportedConfirmationActionError(conf_action_type)
+
+                # Post-lock status check & automatic business replay for the original consuming turn
+                if conf_status == "confirmed":
+                    if conf_consumed_msg_id == normalized_consumed_msg_id:
+                        replay_order_id = str(confirmation.action_payload.get("order_id") or "")
+                        audit_entry = (
+                            await confirm_repo.find_executed_address_change_audit(
+                                user_id=principal.user_id,
+                                order_id=replay_order_id,
+                                confirmation_id=conf_id,
+                                action_id=conf_action_id,
+                                consumed_client_message_id=normalized_consumed_msg_id,
+                            )
+                            if replay_order_id
+                            else None
+                        )
+                        replayed_dto = _build_replayed_execution_dto(confirmation, audit_entry)
+                        await session.rollback()
+                        return replayed_dto
+                    await session.rollback()
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code="confirmation_already_consumed",
+                        summary="该改址确认已被其他轮次消费，不可重复执行。",
+                        confirmation_id=conf_id,
+                        action_id=conf_action_id,
+                        order_id=target_order_id,
+                        confirmation_status=conf_status,
+                    )
+
+                if conf_status != "pending":
+                    status_code = f"confirmation_{conf_status}"
+                    await session.rollback()
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code=status_code,
+                        summary=(
+                            f"该改址确认当前状态为 {conf_status}，无法继续执行，"
+                            "请重新核对地址并准备新的确认。"
+                        ),
+                        confirmation_id=conf_id,
+                        action_id=conf_action_id,
+                        order_id=target_order_id,
+                        confirmation_status=conf_status,
+                        requires_reconfirmation=True,
+                    )
+
+                # Verify HMAC snapshot integrity and decrypt new address ciphertext
+                hmac_valid = verify_stored_confirmation_hmac(
+                    confirmation,
+                    cipher=self._cipher,
+                    hmac_secret=self._hmac_secret,
+                )
+                if not hmac_valid:
+                    await session.rollback()
+                    logger.warning(
+                        "address_change_confirmation_hmac_failed",
+                        actor_id=principal.user_id,
+                        conversation_id=resolved_conversation_id,
+                        confirmation_id=conf_id,
+                    )
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code="confirmation_integrity_failed",
+                        summary="确认快照完整性校验失败，已拒绝执行收货地址修改，请重新发起确认。",
+                        confirmation_id=conf_id,
+                        action_id=conf_action_id,
+                        order_id=target_order_id,
+                        confirmation_status=conf_status,
+                    )
+
+                try:
+                    decrypted_new_address = decrypt_confirmation_address_payload(
+                        self._cipher,
+                        confirmation.action_payload,
+                    )
+                except AddressCipherError:
+                    await session.rollback()
+                    logger.warning(
+                        "address_change_confirmation_decrypt_failed",
+                        actor_id=principal.user_id,
+                        conversation_id=resolved_conversation_id,
+                        confirmation_id=conf_id,
+                    )
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code="confirmation_integrity_failed",
+                        summary="受限地址密文校验失败，已拒绝执行收货地址修改，请重新发起确认。",
+                        confirmation_id=conf_id,
+                        action_id=conf_action_id,
+                        order_id=target_order_id,
+                        confirmation_status=conf_status,
+                    )
+
+                # Authoritative expiry check using PG clock_timestamp()
+                if await confirm_repo.is_expired_now(
+                    confirmation_id=conf_id,
+                    user_id=principal.user_id,
+                    conversation_id=resolved_conversation_id,
+                ):
+                    await confirm_repo.transition_pending_status(
+                        confirmation_id=conf_id,
+                        user_id=principal.user_id,
+                        conversation_id=resolved_conversation_id,
+                        new_status="expired",
+                    )
+                    await append_fenced_audit_log(
+                        session,
+                        lease,
+                        actor_type="user",
+                        actor_id=principal.user_id,
+                        action="address_change_confirmation_expired",
+                        resource_type="user_confirmation",
+                        resource_id=conf_id,
+                        trace_id=trace_id,
+                        detail={
+                            "confirmation_id": conf_id,
+                            "action_id": conf_action_id,
+                            "order_id": target_order_id,
+                            "reason": "expired_before_execution",
+                        },
+                    )
+                    await session.commit()
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code="confirmation_expired",
+                        summary="该收货地址修改确认已过期，订单地址未变更，请重新提供地址并确认。",
+                        confirmation_id=conf_id,
+                        action_id=conf_action_id,
+                        order_id=target_order_id,
+                        confirmation_status="expired",
+                        requires_reconfirmation=True,
+                    )
+
+                # Reject & invalidate if caller explicitly supplied a different parameter digest
+                stored_new_digest = compute_canonical_params_digest(
+                    decrypted_new_address.canonical_params()
+                )
+                if (
+                    expected_new_address_digest is not None
+                    and expected_new_address_digest != stored_new_digest
+                ):
+                    await confirm_repo.transition_pending_status(
+                        confirmation_id=conf_id,
+                        user_id=principal.user_id,
+                        conversation_id=resolved_conversation_id,
+                        new_status="invalidated",
+                    )
+                    await append_fenced_audit_log(
+                        session,
+                        lease,
+                        actor_type="user",
+                        actor_id=principal.user_id,
+                        action="address_change_confirmation_invalidated",
+                        resource_type="user_confirmation",
+                        resource_id=conf_id,
+                        trace_id=trace_id,
+                        detail={
+                            "confirmation_id": conf_id,
+                            "action_id": conf_action_id,
+                            "order_id": target_order_id,
+                            "reason": "parameters_changed",
+                        },
+                    )
+                    await session.commit()
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code="parameters_changed",
+                        summary=(
+                            "检测到拟修改地址参数已发生变化，原确认已失效，"
+                            "请重新核对最新地址摘要并再次确认。"
+                        ),
+                        confirmation_id=conf_id,
+                        action_id=conf_action_id,
+                        order_id=target_order_id,
+                        confirmation_status="invalidated",
+                        requires_reconfirmation=True,
+                    )
+
+                # Re-check order existence & latest status under row lock
+                if order is None or ord_id is None:
+                    await confirm_repo.transition_pending_status(
+                        confirmation_id=conf_id,
+                        user_id=principal.user_id,
+                        conversation_id=resolved_conversation_id,
+                        new_status="invalidated",
+                    )
+                    await append_fenced_audit_log(
+                        session,
+                        lease,
+                        actor_type="user",
+                        actor_id=principal.user_id,
+                        action="address_change_confirmation_invalidated",
+                        resource_type="user_confirmation",
+                        resource_id=conf_id,
+                        trace_id=trace_id,
+                        detail={
+                            "confirmation_id": conf_id,
+                            "action_id": conf_action_id,
+                            "order_id": target_order_id,
+                            "reason": "order_not_found",
+                        },
+                    )
+                    await session.commit()
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code="order_not_found",
+                        summary="未查询到对应的本人订单，原改址确认已失效。",
+                        confirmation_id=conf_id,
+                        action_id=conf_action_id,
+                        order_id=target_order_id,
+                        confirmation_status="invalidated",
+                    )
+
+                if ord_status == "shipped":
+                    await confirm_repo.transition_pending_status(
+                        confirmation_id=conf_id,
+                        user_id=principal.user_id,
+                        conversation_id=resolved_conversation_id,
+                        new_status="invalidated",
+                    )
+                    await append_fenced_audit_log(
+                        session,
+                        lease,
+                        actor_type="user",
+                        actor_id=principal.user_id,
+                        action="address_change_confirmation_invalidated",
+                        resource_type="user_confirmation",
+                        resource_id=conf_id,
+                        trace_id=trace_id,
+                        detail={
+                            "confirmation_id": conf_id,
+                            "action_id": conf_action_id,
+                            "order_id": ord_id,
+                            "reason": "order_already_shipped",
+                        },
+                    )
+                    await session.commit()
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code="order_already_shipped",
+                        summary=(
+                            f"订单 {ord_id} 已发货，原改址确认已失效，"
+                            "无法直接修改收货地址，请联系承运商尝试拦截或转寄。"
+                        ),
+                        confirmation_id=conf_id,
+                        action_id=conf_action_id,
+                        order_id=ord_id,
+                        confirmation_status="invalidated",
+                    )
+
+                if ord_status not in _MODIFIABLE_ORDER_STATUSES:
+                    await confirm_repo.transition_pending_status(
+                        confirmation_id=conf_id,
+                        user_id=principal.user_id,
+                        conversation_id=resolved_conversation_id,
+                        new_status="invalidated",
+                    )
+                    await append_fenced_audit_log(
+                        session,
+                        lease,
+                        actor_type="user",
+                        actor_id=principal.user_id,
+                        action="address_change_confirmation_invalidated",
+                        resource_type="user_confirmation",
+                        resource_id=conf_id,
+                        trace_id=trace_id,
+                        detail={
+                            "confirmation_id": conf_id,
+                            "action_id": conf_action_id,
+                            "order_id": ord_id,
+                            "reason": "order_status_not_modifiable",
+                            "order_status": ord_status,
+                        },
+                    )
+                    await session.commit()
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code="order_status_not_modifiable",
+                        summary=(
+                            f"订单 {ord_id} 当前状态为 {ord_status}，"
+                            "原改址确认已失效，不支持修改收货地址。"
+                        ),
+                        confirmation_id=conf_id,
+                        action_id=conf_action_id,
+                        order_id=ord_id,
+                        confirmation_status="invalidated",
+                    )
+
+                # Re-check authoritative original shipping address digest under row lock
+                current_original_plaintext = self._cipher.decrypt(order.shipping_address)
+                current_original_digest = sha256_hex(
+                    canonicalize_address_text(current_original_plaintext)
+                )
+                expected_original_digest = confirmation.action_payload.get(
+                    "original_address_digest"
+                )
+                if current_original_digest != expected_original_digest:
+                    await confirm_repo.transition_pending_status(
+                        confirmation_id=conf_id,
+                        user_id=principal.user_id,
+                        conversation_id=resolved_conversation_id,
+                        new_status="invalidated",
+                    )
+                    await append_fenced_audit_log(
+                        session,
+                        lease,
+                        actor_type="user",
+                        actor_id=principal.user_id,
+                        action="address_change_confirmation_invalidated",
+                        resource_type="user_confirmation",
+                        resource_id=conf_id,
+                        trace_id=trace_id,
+                        detail={
+                            "confirmation_id": conf_id,
+                            "action_id": conf_action_id,
+                            "order_id": ord_id,
+                            "reason": "original_address_changed",
+                        },
+                    )
+                    await session.commit()
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code="original_address_changed",
+                        summary=(
+                            f"订单 {ord_id} 的原收货地址已发生变化，原确认已失效，"
+                            "请重新核对最新地址摘要并再次确认。"
+                        ),
+                        confirmation_id=conf_id,
+                        action_id=conf_action_id,
+                        order_id=ord_id,
+                        confirmation_status="invalidated",
+                        requires_reconfirmation=True,
+                    )
+
+                # Atomic conditional claim: status='pending' AND expires_at > clock_timestamp()
+                confirmed_at = await confirm_repo.claim_pending_confirmation(
+                    confirmation_id=conf_id,
+                    user_id=principal.user_id,
+                    conversation_id=resolved_conversation_id,
+                    action_id=conf_action_id,
+                    consumed_client_message_id=normalized_consumed_msg_id,
+                )
+                if confirmed_at is None:
+                    if await confirm_repo.is_expired_now(
+                        confirmation_id=conf_id,
+                        user_id=principal.user_id,
+                        conversation_id=resolved_conversation_id,
+                    ):
+                        await confirm_repo.transition_pending_status(
+                            confirmation_id=conf_id,
+                            user_id=principal.user_id,
+                            conversation_id=resolved_conversation_id,
+                            new_status="expired",
+                        )
+                        await session.commit()
+                        return AddressChangeExecutionDTO(
+                            ok=False,
+                            error_code="confirmation_expired",
+                            summary=(
+                                "该收货地址修改确认已过期，订单地址未变更，请重新提供地址并确认。"
+                            ),
+                            confirmation_id=conf_id,
+                            action_id=conf_action_id,
+                            order_id=ord_id,
+                            confirmation_status="expired",
+                            requires_reconfirmation=True,
+                        )
+                    await session.rollback()
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code="confirmation_claim_failed",
+                        summary="该改址确认状态已变更，无法重复消费。",
+                        confirmation_id=conf_id,
+                        action_id=conf_action_id,
+                        order_id=ord_id,
+                    )
+
+                # Update ONLY orders.shipping_address + updated_at (NEVER users.default_address)
+                new_shipping_ciphertext = self._cipher.encrypt(
+                    decrypted_new_address.canonical_full_address()
+                )
+                updated_at = await order_repo.update_shipping_address(
+                    user_id=principal.user_id,
+                    order_id=ord_id,
+                    encrypted_shipping_address=new_shipping_ciphertext,
+                )
+                if updated_at is None:
+                    raise RuntimeError(f"Failed to update shipping_address for order {ord_id!r}")
+
+                original_masked = str(
+                    confirmation.action_payload.get("original_address_masked")
+                    or mask_address(current_original_plaintext)
+                )
+                new_masked = str(
+                    confirmation.action_payload.get("new_address_masked")
+                    or decrypted_new_address.masked_summary()
+                )
+
+                audit_entry = await append_fenced_audit_log(
+                    session,
+                    lease,
+                    actor_type="user",
+                    actor_id=principal.user_id,
+                    action="address_change_executed",
+                    resource_type="order",
+                    resource_id=ord_id,
+                    trace_id=trace_id,
+                    detail={
+                        "confirmation_id": conf_id,
+                        "action_id": conf_action_id,
+                        "action_type": conf_action_type,
+                        "conversation_id": resolved_conversation_id,
+                        "order_id": ord_id,
+                        "consumed_client_message_id": normalized_consumed_msg_id,
+                        "original_address_masked": original_masked,
+                        "new_address_masked": new_masked,
+                        "confirmed_at": format_utc_timestamp(confirmed_at),
+                    },
+                )
+                committed_audit_id = audit_entry.audit_id
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+
+        logger.info(
+            "address_change_executed",
+            actor_id=principal.user_id,
+            conversation_id=resolved_conversation_id,
+            order_id=ord_id,
+            confirmation_id=conf_id,
+            action_id=conf_action_id,
+            audit_id=committed_audit_id,
+        )
+
+        return AddressChangeExecutionDTO(
+            ok=True,
+            error_code=None,
+            summary=mask_text(
+                f"订单 {ord_id} 的收货地址已修改完成"
+                f"（确认编号：{conf_id}），"
+                f"原地址：{original_masked}，已修改为：{new_masked}。"
+            ),
+            confirmation_id=conf_id,
+            action_id=conf_action_id,
+            action_type=conf_action_type,
+            order_id=ord_id,
+            confirmation_status="confirmed",
+            consumed_client_message_id=normalized_consumed_msg_id,
+            original_address_masked=original_masked,
+            new_address_masked=new_masked,
+            confirmed_at=confirmed_at,
+            replayed=False,
+            requires_reconfirmation=False,
+            audit_id=committed_audit_id,
+        )
+
+    async def decline_address_change_confirmation(
+        self,
+        *,
+        principal: Principal,
+        conversation_id: str,
+        consumed_client_message_id: str,
+        lease: ThreadLease,
+        trace_id: str,
+        confirmation_id: str | None = None,
+        action_id: str | None = None,
+    ) -> AddressChangeExecutionDTO:
+        """Mark a unique owned pending address-change confirmation as ``declined``.
+
+        NEVER modifies ``orders.shipping_address``.
+        """
+        if principal.role != "customer":
+            raise PermissionError(
+                "Only customer principals may decline address change confirmations"
+            )
+
+        normalized_consumed_msg_id = consumed_client_message_id.strip()
+        if not normalized_consumed_msg_id:
+            return AddressChangeExecutionDTO(
+                ok=False,
+                error_code="invalid_consumed_message_id",
+                summary="当前轮次缺少有效的消息标识，无法取消改址确认。",
+            )
+
+        normalized_confirmation_id = confirmation_id.strip() if confirmation_id else None
+        normalized_action_id = action_id.strip() if action_id else None
+
+        async with self._session_factory() as session:
+            try:
+                conv_repo = ConversationRepository(session)
+                conversation = await conv_repo.get_by_id_for_user(
+                    user_id=principal.user_id,
+                    conversation_id=conversation_id,
+                )
+                if conversation is None:
+                    raise ConversationNotFoundError(conversation_id)
+                resolved_conversation_id = conversation.conversation_id
+                if lease.thread_id != conversation.thread_id:
+                    raise LeaseLostError(lease.thread_id, "thread_mismatch")
+
+                await assert_lease_held_in_tx(session, lease)
+
+                confirm_repo = UserConfirmationRepository(session)
+                target: UserConfirmation | None = None
+                if normalized_confirmation_id is not None:
+                    target = await confirm_repo.get_by_id_for_user(
+                        user_id=principal.user_id,
+                        conversation_id=resolved_conversation_id,
+                        confirmation_id=normalized_confirmation_id,
+                        for_update=True,
+                    )
+                    if (
+                        target is not None
+                        and normalized_action_id is not None
+                        and target.action_id != normalized_action_id
+                    ):
+                        target = None
+                elif normalized_action_id is not None:
+                    target = await confirm_repo.get_by_action_id_for_conversation(
+                        user_id=principal.user_id,
+                        conversation_id=resolved_conversation_id,
+                        action_id=normalized_action_id,
+                        for_update=True,
+                    )
+                else:
+                    pending_rows = await confirm_repo.list_pending_for_conversation(
+                        user_id=principal.user_id,
+                        conversation_id=resolved_conversation_id,
+                        action_type="address_change",
+                        for_update=True,
+                    )
+                    if len(pending_rows) > 1:
+                        await session.rollback()
+                        return AddressChangeExecutionDTO(
+                            ok=False,
+                            error_code="confirmation_ambiguous",
+                            summary=(
+                                "当前会话存在多项待确认的改址请求，请明确指定要取消的确认编号或订单号。"
+                            ),
+                        )
+                    if len(pending_rows) == 1:
+                        target = pending_rows[0]
+
+                if target is None:
+                    await session.rollback()
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code="confirmation_not_found",
+                        summary="未找到可取消的本人待确认改址记录。",
+                    )
+
+                target_id = target.confirmation_id
+                target_action_id = target.action_id
+                target_action_type = target.action_type
+                target_status = target.status
+                target_consumed_msg_id = target.consumed_client_message_id
+
+                if target_action_type not in _ENABLED_M2_ACTION_TYPES:
+                    await session.rollback()
+                    raise UnsupportedConfirmationActionError(target_action_type)
+
+                order_id = str(target.action_payload.get("order_id") or "") or None
+                original_masked = str(
+                    target.action_payload.get("original_address_masked") or REDACTED_ADDRESS
+                )
+                new_masked = str(
+                    target.action_payload.get("new_address_masked") or REDACTED_ADDRESS
+                )
+
+                if (
+                    target_status == "declined"
+                    and target_consumed_msg_id == normalized_consumed_msg_id
+                ):
+                    await session.rollback()
+                    return AddressChangeExecutionDTO(
+                        ok=True,
+                        error_code=None,
+                        summary=mask_text(
+                            f"已取消订单 {order_id or ''} 的收货地址修改确认"
+                            f"（确认编号：{target_id}），订单原收货地址保持不变。"
+                        ),
+                        confirmation_id=target_id,
+                        action_id=target_action_id,
+                        action_type=target_action_type,
+                        order_id=order_id,
+                        confirmation_status="declined",
+                        consumed_client_message_id=target_consumed_msg_id,
+                        original_address_masked=original_masked,
+                        new_address_masked=new_masked,
+                        replayed=True,
+                    )
+
+                if target_status != "pending":
+                    await session.rollback()
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code=f"confirmation_{target_status}",
+                        summary=f"该改址确认当前状态为 {target_status}，无需再次取消。",
+                        confirmation_id=target_id,
+                        action_id=target_action_id,
+                        order_id=order_id,
+                        confirmation_status=target_status,
+                    )
+
+                if await confirm_repo.is_expired_now(
+                    confirmation_id=target_id,
+                    user_id=principal.user_id,
+                    conversation_id=resolved_conversation_id,
+                ):
+                    await confirm_repo.transition_pending_status(
+                        confirmation_id=target_id,
+                        user_id=principal.user_id,
+                        conversation_id=resolved_conversation_id,
+                        new_status="expired",
+                    )
+                    await session.commit()
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code="confirmation_expired",
+                        summary="该改址确认已过期，订单原收货地址保持不变。",
+                        confirmation_id=target_id,
+                        action_id=target_action_id,
+                        order_id=order_id,
+                        confirmation_status="expired",
+                    )
+
+                transitioned = await confirm_repo.transition_pending_status(
+                    confirmation_id=target_id,
+                    user_id=principal.user_id,
+                    conversation_id=resolved_conversation_id,
+                    new_status="declined",
+                    consumed_client_message_id=normalized_consumed_msg_id,
+                )
+                if not transitioned:
+                    await session.rollback()
+                    return AddressChangeExecutionDTO(
+                        ok=False,
+                        error_code="confirmation_not_pending",
+                        summary="该改址确认状态已变更，无法取消。",
+                        confirmation_id=target_id,
+                        action_id=target_action_id,
+                        order_id=order_id,
+                    )
+
+                audit_entry = await append_fenced_audit_log(
+                    session,
+                    lease,
+                    actor_type="user",
+                    actor_id=principal.user_id,
+                    action="address_change_confirmation_declined",
+                    resource_type="user_confirmation",
+                    resource_id=target_id,
+                    trace_id=trace_id,
+                    detail={
+                        "confirmation_id": target_id,
+                        "action_id": target_action_id,
+                        "action_type": target_action_type,
+                        "conversation_id": resolved_conversation_id,
+                        "order_id": order_id,
+                        "consumed_client_message_id": normalized_consumed_msg_id,
+                        "original_address_masked": original_masked,
+                        "new_address_masked": new_masked,
+                    },
+                )
+                declined_audit_id = audit_entry.audit_id
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+
+        logger.info(
+            "address_change_confirmation_declined",
+            actor_id=principal.user_id,
+            conversation_id=resolved_conversation_id,
+            order_id=order_id,
+            confirmation_id=target_id,
+            action_id=target_action_id,
+            audit_id=declined_audit_id,
+        )
+
+        return AddressChangeExecutionDTO(
+            ok=True,
+            error_code=None,
+            summary=mask_text(
+                f"已取消订单 {order_id or ''} 的收货地址修改确认"
+                f"（确认编号：{target_id}），订单原收货地址保持不变。"
+            ),
+            confirmation_id=target_id,
+            action_id=target_action_id,
+            action_type=target_action_type,
+            order_id=order_id,
+            confirmation_status="declined",
+            consumed_client_message_id=normalized_consumed_msg_id,
+            original_address_masked=original_masked,
+            new_address_masked=new_masked,
+            replayed=False,
+            audit_id=declined_audit_id,
         )
