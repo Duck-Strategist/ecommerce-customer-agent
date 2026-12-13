@@ -51,7 +51,8 @@ jieba.default_logger.setLevel(logging.WARNING)
 
 
 def _sha256_file(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    # Normalize line endings via universal-newline text read for cross-OS determinism.
+    return hashlib.sha256(path.read_text(encoding="utf-8").encode("utf-8")).hexdigest()
 
 
 def _load_stopwords(path: Path) -> frozenset[str]:

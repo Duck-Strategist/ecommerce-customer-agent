@@ -1,1 +1,1 @@
-"""Hybrid RAG knowledge encoding, chunking, and retrieval modules."""
+"""Hybrid RAG package (SPEC §4)."""

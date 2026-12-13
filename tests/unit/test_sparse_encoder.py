@@ -149,3 +149,25 @@ def test_simulated_crc32_hash_collision_merges_tf_deterministically(
     assert vec.values == pytest.approx(tuple(val for _, val in expected))
     assert len(vec.indices) == 2
     assert sum(vec.values) == pytest.approx(1.0)
+
+
+def test_resource_digests_are_invariant_to_crlf_vs_lf(tmp_path: Path) -> None:
+    """CRLF and LF copies of the same dictionary/stopwords yield identical digests."""
+    dict_lf = tmp_path / "dict_lf.txt"
+    dict_crlf = tmp_path / "dict_crlf.txt"
+    stop_lf = tmp_path / "stop_lf.txt"
+    stop_crlf = tmp_path / "stop_crlf.txt"
+
+    dict_content = "超级快充 5000 n\n磁吸保护壳 5000 n\n"
+    stop_content = "的\n了\n请问\n"
+
+    dict_lf.write_bytes(dict_content.encode("utf-8"))
+    dict_crlf.write_bytes(dict_content.replace("\n", "\r\n").encode("utf-8"))
+    stop_lf.write_bytes(stop_content.encode("utf-8"))
+    stop_crlf.write_bytes(stop_content.replace("\n", "\r\n").encode("utf-8"))
+
+    enc_lf = SparseTokenEncoder(dict_path=dict_lf, stopwords_path=stop_lf)
+    enc_crlf = SparseTokenEncoder(dict_path=dict_crlf, stopwords_path=stop_crlf)
+
+    assert enc_lf.dictionary_digest == enc_crlf.dictionary_digest
+    assert enc_lf.stopwords_digest == enc_crlf.stopwords_digest
