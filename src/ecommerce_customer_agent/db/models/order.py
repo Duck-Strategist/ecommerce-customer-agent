@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     Boolean,
@@ -22,6 +22,9 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ecommerce_customer_agent.db.base import Base
+
+if TYPE_CHECKING:
+    from ecommerce_customer_agent.db.models.shipment import Shipment
 
 PRODUCT_CATEGORIES = ("phone", "audio", "laptop", "accessory")
 ORDER_STATUSES = ("pending", "paid", "shipped", "delivered", "completed", "cancelled")
@@ -123,6 +126,10 @@ class Order(Base):
     items: Mapped[list[OrderItem]] = relationship(
         back_populates="order",
         order_by="OrderItem.order_item_id",
+    )
+    shipment: Mapped[Shipment | None] = relationship(
+        back_populates="order",
+        uselist=False,
     )
 
 

@@ -19,6 +19,14 @@ _STATUS_LABELS: dict[str, str] = {
     "cancelled": "已取消 (cancelled)",
 }
 
+_SHIPMENT_STATUS_LABELS: dict[str, str] = {
+    "pending": "待揽收 (pending)",
+    "in_transit": "运输中 (in_transit)",
+    "out_for_delivery": "派送中 (out_for_delivery)",
+    "delivered": "已签收 (delivered)",
+    "exception": "物流异常 (exception)",
+}
+
 _FABRICATED_LOGISTICS_RE = re.compile(
     r"(顺丰|圆通|中通|韵达|申通|京东物流|运单号|快递单号|转运中心|正在派送|预计明日送达)"
 )
@@ -86,6 +94,79 @@ def render_authoritative_order_facts(order_fact: dict[str, Any]) -> str:
         lines.append(
             f"- {name}（{variant}）× {qty}，单价 {unit_str} 元，小计 {line_str} 元{act_note}"
         )
+    if "shipments" in order_fact and isinstance(order_fact["shipments"], list):
+        shipments = order_fact["shipments"]
+        if shipments:
+            first = shipments[0]
+            ship_status = _SHIPMENT_STATUS_LABELS.get(
+                str(first.get("current_status", "")),
+                str(first.get("current_status", "")),
+            )
+            lines.append(
+                f"物流信息：{first.get('carrier', '')}（运单号：{first.get('tracking_no', '')}，"
+                f"状态：{ship_status}）"
+            )
+    return "\n".join(lines)
+
+
+def render_authoritative_order_list(list_fact: dict[str, Any]) -> str:
+    """Render authoritative personal order list strictly from server-verified ``tool_facts``."""
+    prompts = load_prompts()
+    orders = list_fact.get("orders", [])
+    if not orders:
+        return prompts.safe_fallbacks["empty_order_list"]
+
+    total_count = int(list_fact.get("total_count", len(orders)))
+    lines = [f"共查询到您名下 {total_count} 笔订单："]
+    for order in orders:
+        order_id = str(order["order_id"])
+        status_code = str(order["status"])
+        status_display = _STATUS_LABELS.get(status_code, status_code)
+        total_str = _format_money(order["total_amount"])
+        item_count = len(order.get("items", []))
+        line = f"- {order_id}｜状态：{status_display}｜实付：{total_str} 元｜共 {item_count} 项明细"
+        if "shipments" in order and isinstance(order["shipments"], list) and order["shipments"]:
+            first = order["shipments"][0]
+            line += f"｜物流：{first.get('carrier', '')} {first.get('tracking_no', '')}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def render_authoritative_shipment_tracking(tracking_fact: dict[str, Any]) -> str:
+    """Render authoritative shipment tracking facts without inferring missing events."""
+    order_id = str(tracking_fact["order_id"])
+    order_status_code = str(tracking_fact["order_status"])
+    order_status_display = _STATUS_LABELS.get(order_status_code, order_status_code)
+
+    lines = [
+        f"订单号：{order_id}",
+        f"订单状态：{order_status_display}",
+    ]
+    if not tracking_fact.get("shipped"):
+        lines.append("物流状态：暂未发货（暂无运单及物流轨迹记录）。")
+        return "\n".join(lines)
+
+    carrier = str(tracking_fact.get("carrier") or "")
+    tracking_no = str(tracking_fact.get("tracking_no") or "")
+    ship_status_code = str(tracking_fact.get("current_status") or "")
+    ship_status_display = _SHIPMENT_STATUS_LABELS.get(ship_status_code, ship_status_code)
+    lines.extend(
+        [
+            f"承运商：{carrier}",
+            f"运单号：{tracking_no}",
+            f"物流状态：{ship_status_display}",
+        ]
+    )
+    timeline = tracking_fact.get("timeline") or []
+    if not timeline:
+        lines.append("物流轨迹：暂无物流轨迹节点记录。")
+    else:
+        lines.append("物流轨迹：")
+        for event in timeline:
+            ts = str(event.get("timestamp", ""))
+            loc = str(event.get("location", ""))
+            desc = str(event.get("description", ""))
+            lines.append(f"- [{ts}] {loc}｜{desc}")
     return "\n".join(lines)
 
 
@@ -94,6 +175,13 @@ def _allowed_amounts_from_fact(order_fact: dict[str, Any]) -> set[Decimal]:
     for item in order_fact.get("items", []):
         allowed.add(Decimal(str(item["unit_price"])).quantize(Decimal("0.01")))
         allowed.add(Decimal(str(item["line_total"])).quantize(Decimal("0.01")))
+    return allowed
+
+
+def _allowed_amounts_from_order_list(list_fact: dict[str, Any]) -> set[Decimal]:
+    allowed: set[Decimal] = set()
+    for order in list_fact.get("orders", []):
+        allowed.update(_allowed_amounts_from_fact(order))
     return allowed
 
 
@@ -144,6 +232,94 @@ def validate_and_finalize_order_response(
             flags.append("wrong_amount_discarded")
         if _FABRICATED_LOGISTICS_RE.search(explanation):
             flags.append("fabricated_logistics_discarded")
+        if _FUND_SETTLED_RE.search(explanation):
+            flags.append("fund_settled_claim_discarded")
+        if _UNSUPPORTED_COMPENSATION_RE.search(explanation):
+            flags.append("unsupported_commitment_discarded")
+
+    if flags or not explanation:
+        safe_note = prompts.safe_fallbacks["output_guardrail_fallback"]
+        final_text = mask_text(f"{rendered_facts}\n\n{safe_note}")
+        return OutputGuardrailResult(
+            safe_content=final_text,
+            guardrailed=bool(flags),
+            flags=tuple(flags),
+        )
+
+    final_text = mask_text(f"{rendered_facts}\n\n{explanation}")
+    return OutputGuardrailResult(
+        safe_content=final_text,
+        guardrailed=False,
+        flags=(),
+    )
+
+
+def validate_and_finalize_order_list_response(
+    list_fact: dict[str, Any],
+    llm_explanation: str,
+) -> OutputGuardrailResult:
+    """Buffer and verify LLM explanation against personal order list ``tool_facts``."""
+    prompts = load_prompts()
+    rendered_facts = render_authoritative_order_list(list_fact)
+    allowed_amounts = _allowed_amounts_from_order_list(list_fact)
+
+    flags: list[str] = []
+    explanation = mask_text(llm_explanation.strip())
+
+    if explanation:
+        if _explanation_has_wrong_amount(explanation, allowed_amounts):
+            flags.append("wrong_amount_discarded")
+        if _FABRICATED_LOGISTICS_RE.search(explanation):
+            flags.append("fabricated_logistics_discarded")
+        if _FUND_SETTLED_RE.search(explanation):
+            flags.append("fund_settled_claim_discarded")
+        if _UNSUPPORTED_COMPENSATION_RE.search(explanation):
+            flags.append("unsupported_commitment_discarded")
+
+    if flags or not explanation:
+        safe_note = prompts.safe_fallbacks["output_guardrail_fallback"]
+        final_text = mask_text(f"{rendered_facts}\n\n{safe_note}")
+        return OutputGuardrailResult(
+            safe_content=final_text,
+            guardrailed=bool(flags),
+            flags=tuple(flags),
+        )
+
+    final_text = mask_text(f"{rendered_facts}\n\n{explanation}")
+    return OutputGuardrailResult(
+        safe_content=final_text,
+        guardrailed=False,
+        flags=(),
+    )
+
+
+def validate_and_finalize_shipment_response(
+    tracking_fact: dict[str, Any],
+    llm_explanation: str,
+) -> OutputGuardrailResult:
+    """Buffer and verify LLM explanation against authoritative shipment ``tool_facts``."""
+    prompts = load_prompts()
+    rendered_facts = render_authoritative_shipment_tracking(tracking_fact)
+
+    flags: list[str] = []
+    explanation = mask_text(llm_explanation.strip())
+
+    if explanation:
+        if _explanation_has_wrong_amount(explanation, set()):
+            flags.append("wrong_amount_discarded")
+        if not tracking_fact.get("shipped") or not tracking_fact.get("timeline"):
+            if _FABRICATED_LOGISTICS_RE.search(explanation):
+                flags.append("fabricated_logistics_discarded")
+        else:
+            scrubbed = explanation
+            for allowed_token in (
+                str(tracking_fact.get("carrier") or ""),
+                str(tracking_fact.get("tracking_no") or ""),
+            ):
+                if allowed_token:
+                    scrubbed = scrubbed.replace(allowed_token, "")
+            if _FABRICATED_LOGISTICS_RE.search(scrubbed):
+                flags.append("fabricated_logistics_discarded")
         if _FUND_SETTLED_RE.search(explanation):
             flags.append("fund_settled_claim_discarded")
         if _UNSUPPORTED_COMPENSATION_RE.search(explanation):

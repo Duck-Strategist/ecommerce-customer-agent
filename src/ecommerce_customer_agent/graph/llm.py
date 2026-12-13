@@ -20,6 +20,19 @@ ModelTier = Literal["fast", "main"]
 _ORDER_ID_RE = re.compile(r"\b(ORD-[A-Za-z0-9_-]{1,32})\b", re.IGNORECASE)
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```$", re.IGNORECASE | re.DOTALL)
 _BLOCKED_TRUE_HINT_RE = re.compile(r'"blocked"\s*:\s*true', re.IGNORECASE)
+_SHIPMENT_QUERY_KEYWORDS = ("物流", "快递", "运单", "轨迹", "派送", "配送", "到哪")
+_LIST_ORDERS_KEYWORDS = (
+    "我的订单",
+    "订单列表",
+    "所有订单",
+    "全部订单",
+    "历史订单",
+    "有哪些订单",
+    "列出订单",
+    "列出我的订单",
+    "查看订单列表",
+    "查一下我的订单",
+)
 
 
 def parse_route_decision_json(raw: str) -> dict[str, Any] | None:
@@ -224,12 +237,17 @@ class OpenAICompatibleLLMClient:
         masked_input: str,
         rolling_summary: str = "",
     ) -> OrderToolProposal:
+        lowered = masked_input.lower()
+        is_shipment_query = any(k in lowered for k in _SHIPMENT_QUERY_KEYWORDS)
         match = _ORDER_ID_RE.search(masked_input)
         if match:
+            tool_name = "get_shipment_tracking" if is_shipment_query else "get_order_detail"
             return OrderToolProposal(
-                tool_name="get_order_detail",
+                tool_name=tool_name,
                 arguments={"order_id": match.group(1).upper()},
             )
+        if any(k in lowered for k in _LIST_ORDERS_KEYWORDS):
+            return OrderToolProposal(tool_name="list_user_orders", arguments={})
         # Delegate ambiguous phrasing to main model
         raw = await self._complete_text(
             tier="main",
@@ -238,14 +256,16 @@ class OpenAICompatibleLLMClient:
         )
         found = _ORDER_ID_RE.search(raw)
         if found:
+            tool_name = "get_shipment_tracking" if is_shipment_query else "get_order_detail"
             return OrderToolProposal(
-                tool_name="get_order_detail",
+                tool_name=tool_name,
                 arguments={"order_id": found.group(1).upper()},
             )
+        fallback_key = "clarify_shipment_order_id" if is_shipment_query else "clarify_order_id"
         return OrderToolProposal(
             tool_name=None,
             arguments=None,
-            clarify_message=self._prompts.safe_fallbacks["clarify_order_id"],
+            clarify_message=self._prompts.safe_fallbacks[fallback_key],
         )
 
     async def compose_order_explanation(
@@ -334,7 +354,16 @@ class MockLLMClient:
             return RouteDecision(blocked=False, intent="presales", reason="keyword_presales")
         if _ORDER_ID_RE.search(safe_input) or any(
             k in lowered
-            for k in ("订单", "单号", "发货", "买了", "花了多少钱", "付了多少钱", "这单")
+            for k in (
+                "订单",
+                "单号",
+                "发货",
+                "买了",
+                "花了多少钱",
+                "付了多少钱",
+                "这单",
+                *_SHIPMENT_QUERY_KEYWORDS,
+            )
         ):
             return RouteDecision(blocked=False, intent="order", reason="keyword_order")
         return RouteDecision(blocked=False, intent="chitchat", reason="default_chitchat")
@@ -348,22 +377,34 @@ class MockLLMClient:
         safe_input = mask_text(masked_input)
         self._record("main", "plan_order_query", {"input": safe_input, "summary": rolling_summary})
 
+        lowered = safe_input.lower()
+        is_shipment_query = any(k in lowered for k in _SHIPMENT_QUERY_KEYWORDS)
         match = _ORDER_ID_RE.search(safe_input)
-        if not match:
-            prompts = load_prompts()
+        if match:
+            args: dict[str, Any] = {"order_id": match.group(1).upper()}
+            if self.fault == "forge_user_b":
+                args["user_id"] = self.forged_user_id
+            tool_name = "get_shipment_tracking" if is_shipment_query else "get_order_detail"
             return OrderToolProposal(
-                tool_name=None,
-                arguments=None,
-                clarify_message=prompts.safe_fallbacks["clarify_order_id"],
+                tool_name=tool_name,
+                arguments=args,
             )
 
-        args: dict[str, Any] = {"order_id": match.group(1).upper()}
-        if self.fault == "forge_user_b":
-            args["user_id"] = self.forged_user_id
+        if any(k in lowered for k in _LIST_ORDERS_KEYWORDS):
+            list_args: dict[str, Any] = {}
+            if self.fault == "forge_user_b":
+                list_args["user_id"] = self.forged_user_id
+            return OrderToolProposal(
+                tool_name="list_user_orders",
+                arguments=list_args,
+            )
 
+        prompts = load_prompts()
+        fallback_key = "clarify_shipment_order_id" if is_shipment_query else "clarify_order_id"
         return OrderToolProposal(
-            tool_name="get_order_detail",
-            arguments=args,
+            tool_name=None,
+            arguments=None,
+            clarify_message=prompts.safe_fallbacks[fallback_key],
         )
 
     async def compose_order_explanation(
@@ -385,6 +426,14 @@ class MockLLMClient:
                 f"您好，您的订单 {tool_facts.get('order_id')} 实付金额为 "
                 f"{self.injected_wrong_amount} 元，请核对。"
             )
+        if "orders" in tool_facts:
+            return "以上为您名下的实时订单列表，如需查看单笔明细或物流进度请告知订单号。"
+        if "shipped" in tool_facts:
+            if not tool_facts.get("shipped"):
+                return "该订单目前尚未发货，待仓库发出并回传信息后可再查询。"
+            if not tool_facts.get("timeline"):
+                return "该订单已生成发运记录，承运商暂未回传具体节点，请稍后再次查看。"
+            return "以上为系统实时核验的包裹最新节点信息，如需进一步帮助请告知。"
         status = str(tool_facts.get("status", ""))
         if status == "shipped":
             return "该订单已发出，当前版本暂未接入实时物流轨迹查询，请以承运商通知为准。"

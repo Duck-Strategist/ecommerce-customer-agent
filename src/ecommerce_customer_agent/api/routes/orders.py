@@ -36,7 +36,11 @@ async def _get_order_service(request: Request) -> AsyncIterator[OrderService]:
     settings: Settings = request.app.state.settings
     cipher = AddressCipher.from_settings(settings)
     async with db_manager.session_factory() as session:
-        yield OrderService(OrderRepository(session), cipher)
+        yield OrderService(
+            OrderRepository(session),
+            cipher,
+            shipment_tracking_enabled=settings.shipment_tracking_enabled,
+        )
 
 
 @router.get("", response_model=OrderListResponse)
@@ -46,7 +50,7 @@ async def list_orders(
 ) -> OrderListResponse:
     """List orders owned by the authenticated customer."""
     orders = await order_service.list_orders(principal)
-    return OrderListResponse(orders=orders, capabilities=OrderCapabilities())
+    return OrderListResponse(orders=orders, capabilities=order_service.capabilities)
 
 
 @router.get("/{order_id}", response_model=OrderDetailDTO)

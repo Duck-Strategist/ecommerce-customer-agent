@@ -141,7 +141,12 @@ def _resolve_order_service(
     )
     if factory is not None:
         return factory(session, cipher)
-    return OrderService(OrderRepository(session), cipher)
+    settings: Settings = request.app.state.settings
+    return OrderService(
+        OrderRepository(session),
+        cipher,
+        shipment_tracking_enabled=settings.shipment_tracking_enabled,
+    )
 
 
 def _resolve_lease_manager(request: Request, db_manager: DatabaseManager) -> ThreadLeaseManager:

@@ -79,6 +79,8 @@ class Settings(BaseSettings):
 
     # M2 Hybrid RAG & Qdrant (disabled by default so M1 PG-only startup stays intact)
     rag_enabled: bool = False
+    # M2 PR-07 Order shipment tracking capability (disabled by default to preserve M1 contracts)
+    shipment_tracking_enabled: bool = False
     qdrant_url: str = "http://localhost:6333"
     qdrant_api_key: SecretStr | None = None
     qdrant_timeout: float = Field(default=10.0, gt=0.0)

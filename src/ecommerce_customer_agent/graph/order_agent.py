@@ -18,18 +18,29 @@ from ecommerce_customer_agent.graph.state import (
 )
 from ecommerce_customer_agent.guardrails.input_guardrail import check_input_guardrail
 from ecommerce_customer_agent.guardrails.output_guardrail import (
+    validate_and_finalize_order_list_response,
     validate_and_finalize_order_response,
+    validate_and_finalize_shipment_response,
     validate_generic_response,
 )
 from ecommerce_customer_agent.observability.masking import REDACTED, mask_text, mask_value
 from ecommerce_customer_agent.prompts import load_prompts
 from ecommerce_customer_agent.services.order_service import OrderService
-from ecommerce_customer_agent.tools.orders import get_order_detail
+from ecommerce_customer_agent.tools.orders import (
+    get_order_detail,
+    get_shipment_tracking,
+    list_user_orders,
+)
 
 PRINCIPAL_CONFIG_KEY = "principal"
 ORDER_SERVICE_CONFIG_KEY = "order_service"
 LLM_CLIENT_CONFIG_KEY = "llm_client"
-_FORBIDDEN_IDENTITY_KEYS: frozenset[str] = frozenset({"user_id", "role", "scope", "principal"})
+_FORBIDDEN_IDENTITY_KEYS: frozenset[str] = frozenset(
+    {"user_id", "role", "scope", "principal", "thread_id", "conversation_id"}
+)
+_ALLOWED_ORDER_TOOLS: frozenset[str] = frozenset(
+    {"get_order_detail", "list_user_orders", "get_shipment_tracking"}
+)
 
 
 def _sanitize_proposed_args(raw_args: dict[str, Any]) -> dict[str, Any]:
@@ -230,8 +241,8 @@ def build_order_lookup_graph(
                 or prompts.safe_fallbacks["clarify_order_id"],
             }
 
-        # Order Query Sub-Agent is strictly isolated to `get_order_detail` only
-        if proposal.tool_name != "get_order_detail":
+        # Order Sub-Agent is strictly isolated to read-only order/shipment tools (SPEC §3.3)
+        if proposal.tool_name not in _ALLOWED_ORDER_TOOLS:
             return {
                 "turn_guard_counter": hops,
                 "proposed_tools": [
@@ -248,15 +259,28 @@ def build_order_lookup_graph(
 
         raw_args = proposal.arguments if isinstance(proposal.arguments, dict) else {}
         proposed_entry = {
-            "name": "get_order_detail",
+            "name": proposal.tool_name,
             "arguments": _sanitize_proposed_args(raw_args),
         }
 
-        tool_res = await get_order_detail(
-            raw_args,
-            principal=principal,
-            order_service=order_service,
-        )
+        if proposal.tool_name == "list_user_orders":
+            tool_res = await list_user_orders(
+                raw_args,
+                principal=principal,
+                order_service=order_service,
+            )
+        elif proposal.tool_name == "get_shipment_tracking":
+            tool_res = await get_shipment_tracking(
+                raw_args,
+                principal=principal,
+                order_service=order_service,
+            )
+        else:
+            tool_res = await get_order_detail(
+                raw_args,
+                principal=principal,
+                order_service=order_service,
+            )
         tool_res_dump = tool_res.model_dump(mode="json")
 
         if tool_res.ok and tool_res.data is not None:
@@ -266,6 +290,15 @@ def build_order_lookup_graph(
                 "tool_results": [tool_res_dump],
                 "tool_facts": [tool_res.data],
                 "outcome": "found",
+            }
+
+        if tool_res.error_code == "feature_disabled":
+            return {
+                "turn_guard_counter": hops,
+                "proposed_tools": [proposed_entry],
+                "tool_results": [tool_res_dump],
+                "outcome": "disabled_feature",
+                "final_response": prompts.safe_fallbacks["shipment_feature_disabled"],
             }
 
         if tool_res.error_code == "order_not_found":
@@ -324,10 +357,14 @@ def build_order_lookup_graph(
         was_guardrailed = bool(state.get("guardrailed", False))
 
         if state.get("outcome") == "found" and state.get("tool_facts"):
-            checked = validate_and_finalize_order_response(
-                state["tool_facts"][0],
-                str(state.get("llm_draft", "")),
-            )
+            fact = state["tool_facts"][0]
+            draft = str(state.get("llm_draft", ""))
+            if "orders" in fact:
+                checked = validate_and_finalize_order_list_response(fact, draft)
+            elif "shipped" in fact:
+                checked = validate_and_finalize_shipment_response(fact, draft)
+            else:
+                checked = validate_and_finalize_order_response(fact, draft)
             final_text = checked.safe_content
             flags = [*existing_flags, *checked.flags]
             guardrailed = was_guardrailed or checked.guardrailed
