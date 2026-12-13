@@ -23,6 +23,7 @@ from ecommerce_customer_agent.db.session import DatabaseManager
 from ecommerce_customer_agent.graph.checkpoint_schema import to_psycopg_conninfo
 from ecommerce_customer_agent.observability.context import generate_trace_id, get_trace_id
 from ecommerce_customer_agent.observability.logging import configure_logging, get_logger
+from ecommerce_customer_agent.rag.collection import RAGPlatform
 
 logger = get_logger(__name__)
 
@@ -31,6 +32,7 @@ def create_app(
     settings: Settings | None = None,
     *,
     db_manager: DatabaseManager | None = None,
+    rag_platform: RAGPlatform | None = None,
     configure_log: bool = True,
 ) -> FastAPI:
     """Create and wire the FastAPI application instance."""
@@ -54,14 +56,32 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await checkpoint_pool.open(wait=False)
+        owns_rag = False
+        if resolved_settings.rag_enabled:
+            if rag_platform is not None:
+                app.state.rag = rag_platform
+            else:
+                app.state.rag = RAGPlatform.from_settings(resolved_settings)
+                owns_rag = True
+        else:
+            app.state.rag = None
+
         logger.info(
             "application_startup",
             app_env=resolved_settings.app_env,
+            rag_enabled=resolved_settings.rag_enabled,
             version=__version__,
         )
         try:
             yield
         finally:
+            if owns_rag and getattr(app.state, "rag", None) is not None:
+                try:
+                    await app.state.rag.aclose()
+                except Exception as exc:
+                    logger.warning("rag_platform_shutdown_error", error=exc)
+                finally:
+                    app.state.rag = None
             shared_llm = getattr(app.state, "_shared_llm_client", None)
             if shared_llm is not None and hasattr(shared_llm, "aclose"):
                 await shared_llm.aclose()
@@ -78,6 +98,7 @@ def create_app(
     app.state.settings = resolved_settings
     app.state.db = manager
     app.state.checkpoint_pool = checkpoint_pool
+    app.state.rag = rag_platform if resolved_settings.rag_enabled else None
     app.state._shared_llm_client = None
 
     app.add_middleware(TraceAndLoggingMiddleware)
