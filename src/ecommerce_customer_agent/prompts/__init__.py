@@ -18,6 +18,7 @@ class PromptBundle:
     version: str
     router_prompt: str
     order_agent_prompt: str
+    presales_agent_prompt: str
     rolling_summary_prompt: str
     low_risk_templates: dict[str, str]
     safe_fallbacks: dict[str, str]
@@ -33,6 +34,9 @@ def load_prompts() -> PromptBundle:
         version=str(templates_raw["version"]),
         router_prompt=(_PROMPTS_DIR / "router_v1.md").read_text(encoding="utf-8").strip(),
         order_agent_prompt=(_PROMPTS_DIR / "order_agent_v1.md").read_text(encoding="utf-8").strip(),
+        presales_agent_prompt=(_PROMPTS_DIR / "presales_agent_v1.md")
+        .read_text(encoding="utf-8")
+        .strip(),
         rolling_summary_prompt=(_PROMPTS_DIR / "rolling_summary_v1.md")
         .read_text(encoding="utf-8")
         .strip(),
