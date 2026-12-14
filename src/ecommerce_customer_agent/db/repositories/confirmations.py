@@ -168,6 +168,30 @@ class UserConfirmationRepository:
             await self._session.flush()
         return invalidated_ids
 
+    async def invalidate_pending_for_order_item(
+        self,
+        *,
+        user_id: str,
+        conversation_id: str,
+        order_item_id: str,
+        action_type: str = "after_sales_submit",
+    ) -> list[str]:
+        """Mark existing pending confirmations for ``order_item_id`` invalidated."""
+        pending = await self.list_pending_for_conversation(
+            user_id=user_id,
+            conversation_id=conversation_id,
+            action_type=action_type,
+            for_update=True,
+        )
+        invalidated_ids: list[str] = []
+        for row in pending:
+            if row.action_payload.get("order_item_id") == order_item_id:
+                row.status = "invalidated"
+                invalidated_ids.append(row.confirmation_id)
+        if invalidated_ids:
+            await self._session.flush()
+        return invalidated_ids
+
     async def create_pending(
         self,
         *,

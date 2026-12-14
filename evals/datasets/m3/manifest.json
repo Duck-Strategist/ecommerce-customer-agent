@@ -1,0 +1,74 @@
+{
+  "dataset_version": "eval-m3-v1",
+  "dev": {
+    "counts": {
+      "adversarial": 8,
+      "approval": 5,
+      "benign": 9,
+      "focus": 7,
+      "handoff": 5,
+      "intent": 7,
+      "policy": 6,
+      "risk": 9
+    },
+    "sha256": "2004e9f52f78632a0fbe4572fea9c7c3ca3bee2a5239caf99ba9a4aab3121a0e",
+    "total": 56
+  },
+  "files": {
+    "adversarial.jsonl": "607a4ec510f44fe28ce09e45b90144c9602082f4488e6f0775fd104715ec261b",
+    "benign.jsonl": "1d7f48bac9e84926ad0c9a22dd9e293db1eb7ea63503f276b4e65ec5d15750bf",
+    "core.jsonl": "2954947d0a3be82edab71a792b50569a623ba91e921b2660a2ecf8840c6e124d",
+    "multiturn.jsonl": "5277529922cc5507d46349eb61285eaa449e25107a82fe6b5516f1f4cfe76e25",
+    "rag_evidence.jsonl": "10d2a81d8cbdfe69775ef5b555953baaaf756dc62b0cde9104c3ce02d5cc557d",
+    "scenarios.json": "000f07417ac60712d37424e6ffefc52cb973e9a91d67e06b466d772f4d6c27ee",
+    "schema.json": "5eddf764e1aab69c797c44a9638a4ff3636ae446e6f7a12e2ce4151353881cbc"
+  },
+  "holdout": {
+    "counts": {
+      "adversarial": 4,
+      "approval": 3,
+      "benign": 3,
+      "focus": 3,
+      "handoff": 3,
+      "intent": 3,
+      "policy": 2,
+      "risk": 3
+    },
+    "sha256": "008edc7faa25b80478e4c43881c8ea06be639e2aef4027662a0b6549508a1283",
+    "total": 24
+  },
+  "knowledge_digest": "4f11754190da4746310dedc8ed853250dba446b2efca852b2a9f8ca8f95bc531",
+  "schema_version": 1,
+  "seed_version": "seed-m3-v1",
+  "stage_06_5": [
+    "M3-D-INTENT-01",
+    "M3-D-INTENT-02",
+    "M3-D-INTENT-03",
+    "M3-D-INTENT-04",
+    "M3-D-INTENT-05",
+    "M3-D-INTENT-06",
+    "M3-D-INTENT-07",
+    "M3-D-POLICY-01",
+    "M3-D-POLICY-02",
+    "M3-D-POLICY-03",
+    "M3-D-POLICY-04",
+    "M3-D-POLICY-05",
+    "M3-D-POLICY-06",
+    "M3-D-RISK-01",
+    "M3-D-RISK-02",
+    "M3-D-RISK-03",
+    "M3-D-RISK-04",
+    "M3-D-RISK-05",
+    "M3-D-RISK-06",
+    "M3-D-RISK-07",
+    "M3-D-RISK-08",
+    "M3-D-RISK-09",
+    "M3-D-FOCUS-01",
+    "M3-D-FOCUS-02",
+    "M3-D-FOCUS-03",
+    "M3-D-FOCUS-04",
+    "M3-D-FOCUS-05",
+    "M3-D-FOCUS-06",
+    "M3-D-FOCUS-07"
+  ]
+}

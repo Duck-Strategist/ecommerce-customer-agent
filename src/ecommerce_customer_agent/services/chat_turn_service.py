@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ecommerce_customer_agent.auth.models import Principal
 from ecommerce_customer_agent.db.models.conversation import Conversation, Message
+from ecommerce_customer_agent.db.repositories.after_sales import AfterSalesRepository
 from ecommerce_customer_agent.db.repositories.confirmations import UserConfirmationRepository
 from ecommerce_customer_agent.guardrails.output_guardrail import sanitize_public_citations
 from ecommerce_customer_agent.observability.logging import get_logger
@@ -116,6 +117,7 @@ class OwnedConversation:
     conversation_id: str
     thread_id: str
     status: str
+    active_pending_approval_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,6 +224,7 @@ class ChatTurnService:
                     Conversation.conversation_id,
                     Conversation.thread_id,
                     Conversation.status,
+                    Conversation.active_pending_approval_id,
                 ).where(
                     Conversation.conversation_id == conversation_id,
                     Conversation.user_id == principal.user_id,
@@ -234,6 +237,7 @@ class ChatTurnService:
             conversation_id=str(row[0]),
             thread_id=str(row[1]),
             status=str(row[2]),
+            active_pending_approval_id=str(row[3]) if row[3] is not None else None,
         )
 
     async def _load_turn_messages(
@@ -445,9 +449,9 @@ class ChatTurnService:
                 existing_user_message_id = user_msg.message_id
                 existing_user_content = user_msg.content
 
-                # Extended unfinished-turn recovery for M2 address-change confirmations
+                # Extended unfinished-turn recovery for M2 address_change & M3 after_sales
+                confirm_repo = UserConfirmationRepository(session)
                 if address_exec_service is not None:
-                    confirm_repo = UserConfirmationRepository(session)
                     consumed_row = await confirm_repo.get_by_consumed_turn(
                         user_id=principal.user_id,
                         conversation_id=conversation_id,
@@ -494,6 +498,69 @@ class ChatTurnService:
                                     "expires_at": prepared_row.expires_at.isoformat(),
                                     "status": prepared_row.status,
                                 },
+                            )
+
+                # M3 PR-06: After-sales submission recovery (and reserved cancel dispatch for PR-07)
+                if recovery_action is None and hasattr(session, "execute"):
+                    as_consumed = await confirm_repo.get_by_consumed_turn(
+                        user_id=principal.user_id,
+                        conversation_id=conversation_id,
+                        consumed_client_message_id=client_message_id,
+                        action_type="after_sales_submit",
+                    )
+                    if as_consumed is not None and as_consumed.status == "confirmed":
+                        as_repo = AfterSalesRepository(session)
+                        tkt = await as_repo.get_ticket_by_action_id(
+                            user_id=principal.user_id,
+                            action_id=as_consumed.action_id,
+                        )
+                        asm = await as_repo.get_assessment_by_action_id(
+                            user_id=principal.user_id,
+                            action_id=as_consumed.action_id,
+                        )
+                        apr = await as_repo.get_approval_by_action_id(
+                            action_id=as_consumed.action_id
+                        )
+                        if tkt is not None or asm is not None:
+                            recovery_action = (
+                                "committed_after_sales_submit",
+                                {
+                                    "action_id": as_consumed.action_id,
+                                    "ticket_id": tkt.ticket_id if tkt else None,
+                                    "ticket_status": tkt.status if tkt else None,
+                                    "decision": asm.decision if asm else None,
+                                    "approval_id": apr.approval_id if apr else None,
+                                },
+                            )
+                    else:
+                        as_prepared = await confirm_repo.get_by_source_turn(
+                            conversation_id=conversation_id,
+                            source_client_message_id=client_message_id,
+                        )
+                        if (
+                            as_prepared is not None
+                            and as_prepared.user_id == principal.user_id
+                            and as_prepared.action_type == "after_sales_submit"
+                        ):
+                            recovery_action = (
+                                "committed_after_sales_preparation",
+                                {
+                                    "confirmation_id": as_prepared.confirmation_id,
+                                    "action_id": as_prepared.action_id,
+                                    "display_summary": str(
+                                        as_prepared.action_payload.get("display_summary") or ""
+                                    ),
+                                },
+                            )
+                        elif (
+                            as_prepared is not None
+                            and as_prepared.user_id == principal.user_id
+                            and as_prepared.action_type == "after_sales_cancel"
+                        ):
+                            # Reserved action-type dispatch for PR-07 cancellation recovery
+                            recovery_action = (
+                                "committed_after_sales_cancel_pending",
+                                {"confirmation_id": as_prepared.confirmation_id},
                             )
 
                 if recovery_action is None:
@@ -566,6 +633,103 @@ class ChatTurnService:
                     lease=lease,
                     audit_actor_id="chat-turn-service",
                     audit_action="chat_turn_recovered_execution",
+                )
+                return (
+                    TurnResult(
+                        conversation_id=committed.conversation_id,
+                        thread_id=committed.thread_id,
+                        client_message_id=committed.client_message_id,
+                        user_message_id=committed.user_message_id,
+                        assistant_message_id=committed.assistant_message_id,
+                        content=committed.content,
+                        risk_level=committed.risk_level,
+                        tool_summary=committed.tool_summary,
+                        citations=committed.citations,
+                        trace_id=trace_id,
+                        status="completed",
+                        result_code=committed.result_code,
+                        replayed=True,
+                        guardrailed=committed.guardrailed,
+                    ),
+                    None,
+                )
+
+            if recovery_kind == "committed_after_sales_submit" and isinstance(
+                recovery_payload, dict
+            ):
+                tkt_id = recovery_payload.get("ticket_id")
+                apr_id = recovery_payload.get("approval_id")
+                dec = recovery_payload.get("decision")
+                if dec == "require_review" and apr_id:
+                    as_text = (
+                        f"售后单 {tkt_id} 已提交人工审核（审批单 {apr_id}），请等待审核员处理。"
+                    )
+                    res_code = "awaiting_approval_wait"
+                elif dec == "reject":
+                    as_text = "该售后确认经确认后复核不符合受理条件，未创建售后单。"
+                    res_code = "after_sales_rejected_recovered"
+                else:
+                    as_text = (
+                        f"售后单 {tkt_id} 已自动受理并进入模拟处理队列"
+                        "（注：模拟处理状态不代表真实资金已到账）。"
+                    )
+                    res_code = "after_sales_submit_recovered"
+                committed = await self.commit_completed_turn(
+                    turn_input=recovery_turn_input,
+                    output=TurnExecutionOutput(
+                        content=mask_text(as_text),
+                        risk_level="high",
+                        tool_summary=[{"kind": "after_sales_submit_recovered", **recovery_payload}],
+                        citations=None,
+                        result_code=res_code,
+                        guardrailed=False,
+                    ),
+                    lease=lease,
+                    audit_actor_id="chat-turn-service",
+                    audit_action="chat_turn_recovered_after_sales_submit",
+                )
+                return (
+                    TurnResult(
+                        conversation_id=committed.conversation_id,
+                        thread_id=committed.thread_id,
+                        client_message_id=committed.client_message_id,
+                        user_message_id=committed.user_message_id,
+                        assistant_message_id=committed.assistant_message_id,
+                        content=committed.content,
+                        risk_level=committed.risk_level,
+                        tool_summary=committed.tool_summary,
+                        citations=committed.citations,
+                        trace_id=trace_id,
+                        status="completed",
+                        result_code=committed.result_code,
+                        replayed=True,
+                        guardrailed=committed.guardrailed,
+                    ),
+                    None,
+                )
+
+            if recovery_kind == "committed_after_sales_preparation" and isinstance(
+                recovery_payload, dict
+            ):
+                summary_text = str(
+                    recovery_payload.get("display_summary")
+                    or "已为您准备好售后确认摘要，请核对后明确回复“确认”或“取消”。"
+                )
+                committed = await self.commit_completed_turn(
+                    turn_input=recovery_turn_input,
+                    output=TurnExecutionOutput(
+                        content=mask_text(summary_text),
+                        risk_level="high",
+                        tool_summary=[
+                            {"kind": "after_sales_confirmation_summary", **recovery_payload}
+                        ],
+                        citations=None,
+                        result_code="after_sales_preparation_recovered",
+                        guardrailed=False,
+                    ),
+                    lease=lease,
+                    audit_actor_id="chat-turn-service",
+                    audit_action="chat_turn_recovered_after_sales_preparation",
                 )
                 return (
                     TurnResult(
@@ -699,8 +863,11 @@ class ChatTurnService:
                 )
                 return (committed, None)
 
-        # Phase B (brand-new turn): Check suspended interrupt OUTSIDE any open DB transaction
-        is_suspended = conversation.status == "awaiting_approval"
+        # Phase B (brand-new turn): Check business gate AND graph interrupt OUTSIDE DB transaction
+        is_suspended = (
+            conversation.status == "awaiting_approval"
+            or conversation.active_pending_approval_id is not None
+        )
         if not is_suspended and has_pending_interrupt is not None:
             is_suspended = await has_pending_interrupt(thread_id)
 

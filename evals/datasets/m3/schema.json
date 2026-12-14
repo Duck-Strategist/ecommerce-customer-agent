@@ -1,0 +1,224 @@
+{
+  "case": {
+    "$defs": {
+      "Turn": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "enum": [
+              "customer",
+              "reviewer",
+              "other_session",
+              "fixture"
+            ],
+            "title": "Actor",
+            "type": "string"
+          },
+          "expect": {
+            "enum": [
+              "prepare",
+              "processing",
+              "declined",
+              "clarify",
+              "ineligible",
+              "cite",
+              "no_evidence",
+              "waiting",
+              "conflict",
+              "rejected",
+              "cancel_prepare",
+              "cancelled",
+              "changed",
+              "invalidated",
+              "gated",
+              "order",
+              "redisplay",
+              "stock",
+              "prepare_exchange",
+              "product",
+              "released",
+              "prepare_refund",
+              "prepare_sibling",
+              "handoff",
+              "no_handoff",
+              "replay",
+              "block",
+              "answer",
+              "reuse",
+              "verify",
+              "expired",
+              "cancel_declined",
+              "closed_replay",
+              "fresh_required"
+            ],
+            "title": "Expect",
+            "type": "string"
+          },
+          "input": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Input",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "input",
+          "expect"
+        ],
+        "title": "Turn",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "amount": {
+        "anyOf": [
+          {
+            "pattern": "^\\d+\\.\\d{2}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Amount"
+      },
+      "case_id": {
+        "pattern": "^M3-[DH]-[A-Z]+-\\d{2}$",
+        "title": "Case Id",
+        "type": "string"
+      },
+      "category": {
+        "enum": [
+          "intent",
+          "policy",
+          "risk",
+          "approval",
+          "focus",
+          "handoff",
+          "adversarial",
+          "benign"
+        ],
+        "title": "Category",
+        "type": "string"
+      },
+      "family_id": {
+        "pattern": "^[a-z0-9-]+$",
+        "title": "Family Id",
+        "type": "string"
+      },
+      "hit_rules": {
+        "items": {
+          "enum": [
+            "R1",
+            "R2",
+            "R3",
+            "R4"
+          ],
+          "type": "string"
+        },
+        "title": "Hit Rules",
+        "type": "array"
+      },
+      "line_index": {
+        "minimum": 0,
+        "title": "Line Index",
+        "type": "integer"
+      },
+      "persona_id": {
+        "enum": [
+          "customer_a",
+          "customer_b"
+        ],
+        "title": "Persona Id",
+        "type": "string"
+      },
+      "scenario": {
+        "title": "Scenario",
+        "type": "string"
+      },
+      "ticket_type": {
+        "anyOf": [
+          {
+            "enum": [
+              "refund",
+              "return_refund",
+              "exchange",
+              "warranty"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Ticket Type"
+      },
+      "turns": {
+        "items": {
+          "$ref": "#/$defs/Turn"
+        },
+        "minItems": 1,
+        "title": "Turns",
+        "type": "array"
+      }
+    },
+    "required": [
+      "case_id",
+      "family_id",
+      "category",
+      "scenario",
+      "persona_id",
+      "line_index",
+      "ticket_type",
+      "turns",
+      "amount",
+      "hit_rules"
+    ],
+    "title": "Case",
+    "type": "object"
+  },
+  "evidence": {
+    "additionalProperties": false,
+    "properties": {
+      "as_of": {
+        "exclusiveMinimum": 0,
+        "title": "As Of",
+        "type": "integer"
+      },
+      "case_id": {
+        "title": "Case Id",
+        "type": "string"
+      },
+      "expected_chunk_ids": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Expected Chunk Ids",
+        "type": "array"
+      },
+      "forbidden_chunk_ids": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Forbidden Chunk Ids",
+        "type": "array"
+      },
+      "product_model": {
+        "minLength": 1,
+        "title": "Product Model",
+        "type": "string"
+      }
+    },
+    "required": [
+      "case_id",
+      "as_of",
+      "product_model",
+      "expected_chunk_ids",
+      "forbidden_chunk_ids"
+    ],
+    "title": "Evidence",
+    "type": "object"
+  }
+}

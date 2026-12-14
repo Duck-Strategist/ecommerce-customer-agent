@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
@@ -100,6 +101,16 @@ class Settings(BaseSettings):
     # M2 PR-08 Customer confirmation TTL & policy version (SPEC §5.3: default 10 minutes)
     confirmation_ttl_seconds: int = Field(default=600, ge=60, le=3600)
     address_change_policy_version: str = "2026.12.v1"
+    after_sales_policy_version: str = "2026.12.v1"
+    # M3 PR-03 Authoritative RiskEngine thresholds & approval defaults (SPEC §6.1, §6.2)
+    risk_auto_approve_max_amount: Decimal = Field(default=Decimal("500.00"), ge=Decimal("0.00"))
+    risk_refund_30d_threshold: int = Field(default=3, ge=1)
+    approval_ttl_seconds: int = Field(default=86400, ge=60, le=604800)
+    default_review_scope: str = "demo-store"
+    # M3 PR-05 Approval recovery lease & attempts (SPEC §6.2)
+    approval_resume_lease_ttl_seconds: float = Field(default=60.0, gt=0.0)
+    approval_resume_renew_interval_seconds: float = Field(default=20.0, gt=0.0)
+    max_approval_resume_attempts: int = Field(default=5, ge=1)
     qdrant_url: str = "http://localhost:6333"
     qdrant_api_key: SecretStr | None = None
     qdrant_timeout: float = Field(default=10.0, gt=0.0)

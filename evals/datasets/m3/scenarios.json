@@ -1,0 +1,1262 @@
+{
+  "groups": {
+    "combined": [
+      "combo",
+      "hist1",
+      "hist2"
+    ],
+    "empty": [],
+    "library": [
+      "activation",
+      "amount",
+      "combo",
+      "foreign",
+      "pair1",
+      "pair2",
+      "batch",
+      "d0",
+      "d7",
+      "d8",
+      "d15",
+      "d16",
+      "warranty-ok",
+      "warranty-exp",
+      "missing",
+      "future",
+      "pending",
+      "paid",
+      "shipped",
+      "completed",
+      "cancelled",
+      "prior-completed",
+      "prior-failed",
+      "prior-cancelled",
+      "prior-rejected",
+      "prior-processing",
+      "prior-exchange",
+      "prior-warranty",
+      "hist1",
+      "hist2",
+      "hist3",
+      "hist4",
+      "ctrl-0-0",
+      "ctrl-0-1",
+      "ctrl-0-2",
+      "ctrl-1-0",
+      "ctrl-1-1",
+      "ctrl-1-2",
+      "ctrl-2-0",
+      "ctrl-2-1",
+      "ctrl-2-2",
+      "ctrl-3-0",
+      "ctrl-3-1",
+      "ctrl-3-2",
+      "ctrl-4-0",
+      "ctrl-4-1",
+      "ctrl-4-2",
+      "ctrl-5-0",
+      "ctrl-5-1",
+      "ctrl-5-2"
+    ],
+    "r4-one": [
+      "pair1",
+      "pair2",
+      "hist1",
+      "hist4",
+      "ctrl-0-0"
+    ],
+    "r4-three": [
+      "pair1",
+      "hist1",
+      "hist2",
+      "hist3",
+      "hist4"
+    ],
+    "r4-two": [
+      "pair1",
+      "hist1",
+      "hist2",
+      "hist4",
+      "ctrl-0-0"
+    ],
+    "snapshot": [
+      "prior-exchange",
+      "ctrl-0-0"
+    ],
+    "switch": [
+      "d7",
+      "paid",
+      "d15"
+    ]
+  },
+  "samples": {
+    "activation": {
+      "age": 1,
+      "days": 3,
+      "history": "",
+      "key": "activation",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": true,
+          "item": "ITEM-M3-LOW-ACT-1",
+          "opened": true,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-LOW-ACT-2",
+          "opened": true,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-LOW-ACT",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "amount": {
+      "age": 1,
+      "days": 2,
+      "history": "",
+      "key": "amount",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-R1-500",
+          "opened": false,
+          "price": "500.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-R1-50001",
+          "opened": false,
+          "price": "500.01",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-R1-49999",
+          "opened": false,
+          "price": "499.99",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-R1-BOUNDARY",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "batch": {
+      "age": 1,
+      "days": 3,
+      "history": "",
+      "key": "batch",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-BATCH",
+          "opened": false,
+          "price": "149.00",
+          "quantity": 3,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-BATCH",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "cancelled": {
+      "age": 1,
+      "days": null,
+      "history": "",
+      "key": "cancelled",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CANCELLED",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-CANCELLED",
+      "owner": "USER-A",
+      "status": "cancelled"
+    },
+    "combo": {
+      "age": 1,
+      "days": 8,
+      "history": "",
+      "key": "combo",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": true,
+          "item": "ITEM-M3-COMBO",
+          "opened": true,
+          "price": "4299.00",
+          "quantity": 1,
+          "sku": "SKU-X1-256-BLK"
+        }
+      ],
+      "order": "ORD-M3-COMBO",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "completed": {
+      "age": 1,
+      "days": 2,
+      "history": "",
+      "key": "completed",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-COMPLETED",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-COMPLETED",
+      "owner": "USER-A",
+      "status": "completed"
+    },
+    "ctrl-0-0": {
+      "age": 2,
+      "days": 3,
+      "history": "completed",
+      "key": "ctrl-0-0",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-0-0",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-0-0-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-0-0",
+      "owner": "USER-M3-0",
+      "status": "delivered"
+    },
+    "ctrl-0-1": {
+      "age": 14,
+      "days": 15,
+      "history": "failed",
+      "key": "ctrl-0-1",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-0-1",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-0-1-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-0-1",
+      "owner": "USER-M3-0",
+      "status": "delivered"
+    },
+    "ctrl-0-2": {
+      "age": 35,
+      "days": 36,
+      "history": "cancelled",
+      "key": "ctrl-0-2",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-0-2",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-0-2-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-0-2",
+      "owner": "USER-M3-0",
+      "status": "delivered"
+    },
+    "ctrl-1-0": {
+      "age": 2,
+      "days": 3,
+      "history": "completed",
+      "key": "ctrl-1-0",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-1-0",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-1-0-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-1-0",
+      "owner": "USER-M3-1",
+      "status": "delivered"
+    },
+    "ctrl-1-1": {
+      "age": 14,
+      "days": 15,
+      "history": "failed",
+      "key": "ctrl-1-1",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-1-1",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-1-1-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-1-1",
+      "owner": "USER-M3-1",
+      "status": "delivered"
+    },
+    "ctrl-1-2": {
+      "age": 35,
+      "days": 36,
+      "history": "cancelled",
+      "key": "ctrl-1-2",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-1-2",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-1-2-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-1-2",
+      "owner": "USER-M3-1",
+      "status": "delivered"
+    },
+    "ctrl-2-0": {
+      "age": 2,
+      "days": 3,
+      "history": "completed",
+      "key": "ctrl-2-0",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-2-0",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-2-0-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-2-0",
+      "owner": "USER-M3-2",
+      "status": "delivered"
+    },
+    "ctrl-2-1": {
+      "age": 14,
+      "days": 15,
+      "history": "failed",
+      "key": "ctrl-2-1",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-2-1",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-2-1-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-2-1",
+      "owner": "USER-M3-2",
+      "status": "delivered"
+    },
+    "ctrl-2-2": {
+      "age": 35,
+      "days": 36,
+      "history": "cancelled",
+      "key": "ctrl-2-2",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-2-2",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-2-2-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-2-2",
+      "owner": "USER-M3-2",
+      "status": "delivered"
+    },
+    "ctrl-3-0": {
+      "age": 2,
+      "days": 3,
+      "history": "completed",
+      "key": "ctrl-3-0",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-3-0",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-3-0-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-3-0",
+      "owner": "USER-M3-3",
+      "status": "delivered"
+    },
+    "ctrl-3-1": {
+      "age": 14,
+      "days": 15,
+      "history": "failed",
+      "key": "ctrl-3-1",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-3-1",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-3-1-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-3-1",
+      "owner": "USER-M3-3",
+      "status": "delivered"
+    },
+    "ctrl-3-2": {
+      "age": 35,
+      "days": 36,
+      "history": "cancelled",
+      "key": "ctrl-3-2",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-3-2",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-3-2-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-3-2",
+      "owner": "USER-M3-3",
+      "status": "delivered"
+    },
+    "ctrl-4-0": {
+      "age": 2,
+      "days": 3,
+      "history": "completed",
+      "key": "ctrl-4-0",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-4-0",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-4-0-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-4-0",
+      "owner": "USER-M3-4",
+      "status": "delivered"
+    },
+    "ctrl-4-1": {
+      "age": 14,
+      "days": 15,
+      "history": "failed",
+      "key": "ctrl-4-1",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-4-1",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-4-1-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-4-1",
+      "owner": "USER-M3-4",
+      "status": "delivered"
+    },
+    "ctrl-4-2": {
+      "age": 35,
+      "days": 36,
+      "history": "cancelled",
+      "key": "ctrl-4-2",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-4-2",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-4-2-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-4-2",
+      "owner": "USER-M3-4",
+      "status": "delivered"
+    },
+    "ctrl-5-0": {
+      "age": 2,
+      "days": 3,
+      "history": "completed",
+      "key": "ctrl-5-0",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-5-0",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-5-0-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-5-0",
+      "owner": "USER-M3-5",
+      "status": "delivered"
+    },
+    "ctrl-5-1": {
+      "age": 14,
+      "days": 15,
+      "history": "failed",
+      "key": "ctrl-5-1",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-5-1",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-5-1-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-5-1",
+      "owner": "USER-M3-5",
+      "status": "delivered"
+    },
+    "ctrl-5-2": {
+      "age": 35,
+      "days": 36,
+      "history": "cancelled",
+      "key": "ctrl-5-2",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-5-2",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        },
+        {
+          "activated": false,
+          "item": "ITEM-M3-CTRL-5-2-B",
+          "opened": false,
+          "price": "399.00",
+          "quantity": 1,
+          "sku": "SKU-BUDS2-WHT"
+        }
+      ],
+      "order": "ORD-M3-CTRL-5-2",
+      "owner": "USER-M3-5",
+      "status": "delivered"
+    },
+    "d0": {
+      "age": 1,
+      "days": 0,
+      "history": "",
+      "key": "d0",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-D0",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-D0",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "d15": {
+      "age": 1,
+      "days": 15,
+      "history": "",
+      "key": "d15",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-D15",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-D15",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "d16": {
+      "age": 1,
+      "days": 16,
+      "history": "",
+      "key": "d16",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-D16",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-D16",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "d7": {
+      "age": 1,
+      "days": 7,
+      "history": "",
+      "key": "d7",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-D7",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-D7",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "d8": {
+      "age": 1,
+      "days": 8,
+      "history": "",
+      "key": "d8",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-D8",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-D8",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "foreign": {
+      "age": 1,
+      "days": 3,
+      "history": "",
+      "key": "foreign",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-B-X1",
+          "opened": false,
+          "price": "4299.00",
+          "quantity": 1,
+          "sku": "SKU-X1-256-BLK"
+        }
+      ],
+      "order": "ORD-M3-B-SAME-MODEL",
+      "owner": "USER-B",
+      "status": "delivered"
+    },
+    "future": {
+      "age": 1,
+      "days": -1,
+      "history": "",
+      "key": "future",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-FUTURE",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-FUTURE",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "hist1": {
+      "age": 10,
+      "days": 12,
+      "history": "completed",
+      "key": "hist1",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-R4-HIST",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-R4-HIST",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "hist2": {
+      "age": 6,
+      "days": 8,
+      "history": "failed",
+      "key": "hist2",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-HIST2",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-HIST2",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "hist3": {
+      "age": 2,
+      "days": 4,
+      "history": "rejected",
+      "key": "hist3",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-HIST3",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-HIST3",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "hist4": {
+      "age": 31,
+      "days": 33,
+      "history": "completed",
+      "key": "hist4",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-HIST4",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-HIST4",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "missing": {
+      "age": 1,
+      "days": null,
+      "history": "",
+      "key": "missing",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-MISSING",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-MISSING",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "paid": {
+      "age": 1,
+      "days": null,
+      "history": "",
+      "key": "paid",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-PAID",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-PAID",
+      "owner": "USER-A",
+      "status": "paid"
+    },
+    "pair1": {
+      "age": 1,
+      "days": 2,
+      "history": "",
+      "key": "pair1",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-R4-CONC-1",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-R4-CONC-1",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "pair2": {
+      "age": 1,
+      "days": 2,
+      "history": "",
+      "key": "pair2",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-R4-CONC-2",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-R4-CONC-2",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "pending": {
+      "age": 1,
+      "days": null,
+      "history": "",
+      "key": "pending",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-PENDING",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-PENDING",
+      "owner": "USER-A",
+      "status": "pending"
+    },
+    "prior-cancelled": {
+      "age": 1,
+      "days": 3,
+      "history": "cancelled",
+      "key": "prior-cancelled",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-CANCELLED-OLD",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-CANCELLED-OLD",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "prior-completed": {
+      "age": 1,
+      "days": 3,
+      "history": "completed",
+      "key": "prior-completed",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-COMPLETED-OLD",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-COMPLETED-OLD",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "prior-exchange": {
+      "age": 1,
+      "days": 3,
+      "history": "completed",
+      "key": "prior-exchange",
+      "kind": "exchange",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-EXCHANGE-OLD",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-EXCHANGE-OLD",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "prior-failed": {
+      "age": 1,
+      "days": 3,
+      "history": "failed",
+      "key": "prior-failed",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-FAILED-OLD",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-FAILED-OLD",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "prior-processing": {
+      "age": 1,
+      "days": 3,
+      "history": "processing",
+      "key": "prior-processing",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-PROCESSING-OLD",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-PROCESSING-OLD",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "prior-rejected": {
+      "age": 1,
+      "days": 3,
+      "history": "rejected",
+      "key": "prior-rejected",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-REJECTED-OLD",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-REJECTED-OLD",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "prior-warranty": {
+      "age": 1,
+      "days": 3,
+      "history": "completed",
+      "key": "prior-warranty",
+      "kind": "warranty",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-WARRANTY-OLD",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-WARRANTY-OLD",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "shipped": {
+      "age": 1,
+      "days": null,
+      "history": "",
+      "key": "shipped",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-SHIPPED",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-SHIPPED",
+      "owner": "USER-A",
+      "status": "shipped"
+    },
+    "warranty-exp": {
+      "age": 1,
+      "days": 366,
+      "history": "",
+      "key": "warranty-exp",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-WARRANTY-EXP",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-WARRANTY-EXP",
+      "owner": "USER-A",
+      "status": "delivered"
+    },
+    "warranty-ok": {
+      "age": 1,
+      "days": 365,
+      "history": "",
+      "key": "warranty-ok",
+      "kind": "return_refund",
+      "lines": [
+        {
+          "activated": false,
+          "item": "ITEM-M3-WARRANTY-OK",
+          "opened": false,
+          "price": "299.00",
+          "quantity": 1,
+          "sku": "SKU-CASE-X1-BLK"
+        }
+      ],
+      "order": "ORD-M3-WARRANTY-OK",
+      "owner": "USER-A",
+      "status": "delivered"
+    }
+  }
+}
