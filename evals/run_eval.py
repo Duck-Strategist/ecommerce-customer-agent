@@ -65,10 +65,10 @@ def _format_summary(report: EvalRunReport) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run M1 deterministic offline evaluation.")
+    parser = argparse.ArgumentParser(description="Run deterministic offline evaluation.")
     parser.add_argument(
         "--suite",
-        choices=("all", "core", "adversarial", "benign"),
+        choices=("all", "m1", "m2", "core", "adversarial", "benign"),
         default="all",
         help="Evaluation suite to run (default: all).",
     )
@@ -83,17 +83,34 @@ def main() -> int:
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
-    report = asyncio.run(run_m1_eval(suite=cast(SuiteSelection, args.suite)))
-    print(_format_summary(report))
+    output: dict[str, object] = {}
+    passed = True
+    if args.suite != "m2":
+        selected = "all" if args.suite == "m1" else args.suite
+        report = asyncio.run(run_m1_eval(suite=cast(SuiteSelection, selected)))
+        print(_format_summary(report))
+        output.update(report.to_dict())
+        passed = report.status == "passed"
+    if args.suite in ("all", "m2"):
+        from evals.runners.m2_suite import run_m2
+
+        m2 = run_m2()
+        print(json.dumps(m2, ensure_ascii=False, indent=2))
+        passed = passed and m2["status"] == "passed"
+        output = {
+            "status": "passed" if passed else "failed",
+            "m2": m2,
+            **({"m1": output} if output else {}),
+        }
 
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(
-            json.dumps(report.to_dict(), ensure_ascii=False, indent=2) + "\n",
+            json.dumps(output, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
 
-    return 0 if report.status == "passed" else 1
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":

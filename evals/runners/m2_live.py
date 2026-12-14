@@ -48,7 +48,7 @@ from ecommerce_customer_agent.graph.order_agent import (
     build_order_lookup_graph,
 )
 from ecommerce_customer_agent.observability.logging import configure_logging
-from ecommerce_customer_agent.rag.chunker import MarkdownKnowledgeChunker
+from ecommerce_customer_agent.rag.chunker import KnowledgeManifest, MarkdownKnowledgeChunker
 from ecommerce_customer_agent.rag.collection import (
     DENSE_VECTOR_NAME,
     SPARSE_VECTOR_NAME,
@@ -69,9 +69,42 @@ from ecommerce_customer_agent.rag.sparse import get_default_sparse_encoder
 from ecommerce_customer_agent.services.catalog_service import CatalogService
 from ecommerce_customer_agent.services.context_snapshot import ContextSnapshotService
 from ecommerce_customer_agent.services.order_service import OrderService
-from evals.runners.m2_cases import CASE_SCHEMA, Case, Evidence, Stock
+from evals.runners.m2_cases import CASE_SCHEMA, Case, Evidence, Stock, evidence_error
 from evals.runners.m2_metrics import assess_agent, assess_retrieval, summarize
-from evals.runners.m2_preflight import DATA, KB, run_preflight
+from evals.runners.m2_preflight import DATA, KB, _sensitive, digest, run_preflight
+
+
+def calibration_cases() -> tuple[str, list[Evidence]]:
+    """Validate both splits locally but expose only the calibration split to model calls."""
+    root = DATA.parent / "pr11"
+    raw = (root / "retrieval.jsonl").read_bytes().replace(b"\r\n", b"\n")
+    sha = digest(raw)
+    if sha != json.loads((root / "manifest.json").read_bytes())["retrieval_sha256"]:
+        raise ValueError("Calibration manifest mismatch")
+    kb = KnowledgeManifest.model_validate_json((DATA / "knowledge_manifest.json").read_bytes())
+    chunks = {c.chunk_id: c for c in kb.chunks}
+    old = [
+        Evidence.model_validate_json(line)
+        for line in (DATA / "rag.jsonl").read_bytes().splitlines()
+    ]
+    families = {c.family_id for c in old}
+    queries = {c.query for c in old}
+    cases = [Evidence.model_validate_json(line) for line in raw.splitlines()]
+    if len(cases) != 28:
+        raise ValueError("Incomplete PR-11 calibration set")
+    for i, c in enumerate(cases):
+        if (
+            c.case_id != f"M2-RAG-{101 + i}"
+            or c.split != ("dev" if i < 16 else "holdout")
+            or c.family_id in families
+            or c.query in queries
+            or _sensitive(c.query)
+            or evidence_error(c, chunks)
+        ):
+            raise ValueError("Invalid PR-11 annotation or split overlap")
+        families.add(c.family_id)
+        queries.add(c.query)
+    return sha, [c for c in cases if c.split == "dev"]
 
 
 def dev_cases() -> list[Case]:
@@ -220,6 +253,7 @@ async def observe(
     embedding: DenseEmbeddingProvider,
     usage: Usage,
     report: dict[str, Any],
+    extra: list[Evidence],
 ) -> None:
     graph = build_order_lookup_graph(
         default_llm=llm,
@@ -231,7 +265,7 @@ async def observe(
         default_knowledge_retriever=retriever,
     )
     principal = Principal(user_id="USER-A", role="customer", scope="chat presales")
-    for case in dev_cases():
+    for case in [*extra, *dev_cases()]:
         if isinstance(case, Stock) and case.scenario == "price_change":
             change = M2_PRICE_CHANGE_SCENARIO
             await apply_catalog_price_change(
@@ -254,6 +288,8 @@ async def observe(
                 )
                 row.update(await probe_channels(retriever.collection_manager, case, at, dense))
                 report["retrieval"].append(row)
+            if case in extra:
+                continue
 
         # No label, tool name or target product enters the graph.
         usage.phase = "agent"
@@ -270,10 +306,11 @@ async def observe(
         print(case.case_id, agent["outcome"], agent["passed"], flush=True)
 
 
-async def run_live() -> dict[str, Any]:
+async def run_live(*, calibration: bool = False) -> dict[str, Any]:
     check = run_preflight()
     if check.issues:
         raise ValueError("Failed data preflight")
+    sha, extra = calibration_cases() if calibration else ("", [])
     settings = audit_settings()
     engine = create_async_db_engine(settings)
     qdrant = create_qdrant_client(settings)
@@ -289,6 +326,7 @@ async def run_live() -> dict[str, Any]:
         "retrieval": [],
         "agent": [],
         "usage": usage.totals,
+        **({"calibration_sha256": sha} if calibration else {}),
     }
     try:
         async with AsyncSession(engine, expire_on_commit=False) as seed:
@@ -336,7 +374,9 @@ async def run_live() -> dict[str, Any]:
                 async with AsyncSession(
                     engine.execution_options(isolation_level="AUTOCOMMIT"), expire_on_commit=False
                 ) as session:
-                    await observe(settings, session, llm, retriever, embedding, usage, report)
+                    await observe(
+                        settings, session, llm, retriever, embedding, usage, report, extra
+                    )
             finally:
                 await llm.aclose()
         report["summary"] = summarize(report["retrieval"], report["agent"])
@@ -352,6 +392,9 @@ def main() -> int:
         "--live", action="store_true", required=True, help="Authorize paid model calls"
     )
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--calibration", action="store_true", help="Include PR-11 development retrieval probes"
+    )
     args = parser.parse_args()
     if args.output.exists() or not args.output.parent.is_dir():
         parser.error("Choose a new output path in an existing directory")
@@ -360,7 +403,7 @@ def main() -> int:
     configure_logging("ERROR")
     logging.disable(logging.WARNING)
     try:
-        report = asyncio.run(run_live())
+        report = asyncio.run(run_live(calibration=args.calibration))
     except Exception as exc:
         # No SDK repr, HTTP headers, prompts or database URLs in failure logs.
         import traceback

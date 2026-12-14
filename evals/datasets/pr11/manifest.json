@@ -1,0 +1,28 @@
+{
+  "version": "eval-m2-pr11-v1",
+  "retrieval_sha256": "17a55f4ecc6d0914626726c50b9a3295dc7f4b8682ea6afae77c9c06930883db",
+  "turns_sha256": "1a48dd469d147c05e6a81d146bb42cd4d9d84cbf6dac5668956466c19c580403",
+  "checks": [
+    "tests/integration/test_address_chat_sse_pg.py::test_address_chat_4turn_topic_switch_retry_unauthorized_and_pii_scan",
+    "tests/integration/test_address_chat_sse_pg.py::test_between_turn3_and_turn4_guards_shipped_expired_param_change_cancel_and_lost_lease",
+    "tests/integration/test_address_chat_sse_pg.py::test_presales_rag_interruption_citations_do_not_leak_into_address_turns",
+    "tests/integration/test_address_chat_sse_pg.py::test_unfinished_turn_crash_recovery_after_preparation_and_after_execution",
+    "tests/integration/test_address_confirmation_pg.py::test_user_confirmations_constraints_least_privilege_and_zero_m3_queries",
+    "tests/integration/test_address_confirmation_pg.py::test_idempotency_conflict_replacement_and_encryption_on_pg",
+    "tests/integration/test_address_confirmation_pg.py::test_ownership_shipped_ambiguous_lease_loss_and_corrupted_ciphertext_on_pg",
+    "tests/integration/test_address_execution_pg.py::test_concurrent_sessions_racing_on_same_order_at_most_one_succeeds",
+    "tests/integration/test_address_execution_pg.py::test_expiry_shipped_param_change_and_tampering_reject_without_updating_order",
+    "tests/integration/test_address_execution_pg.py::test_audit_write_exception_rolls_back_entire_transaction_and_lease_loss_blocks_write",
+    "tests/integration/test_address_execution_pg.py::test_explicit_decline_and_post_commit_crash_replay_after_subsequent_mutation",
+    "tests/integration/test_hybrid_search_qdrant.py::test_unfiltered_traps_excluded_and_identical_filters_passed_to_both_prefetches",
+    "tests/integration/test_hybrid_search_qdrant.py::test_scheduled_boundary_switch_policy_scope_and_quarantine_via_hybrid_query",
+    "tests/integration/test_hybrid_search_qdrant.py::test_m2_rag_dev_dataset_recall_mrr_zero_forbidden_and_calibration_records",
+    "tests/integration/test_presales_chat_sse_pg.py::test_presales_sse_compare_rag_citations_version_switch_replay_and_m1_compat",
+    "tests/integration/test_shipments_pg.py::test_shipments_schema_constraints_and_least_privilege_on_pg",
+    "tests/integration/test_shipments_pg.py::test_shipments_capability_toggle_owner_isolation_and_sql_capture_on_pg",
+    "tests/integration/test_shipments_pg.py::test_order_agent_graph_list_and_shipment_tracking_on_pg",
+    "tests/integration/test_catalog_context_pg.py::test_catalog_tools_price_stock_updates_and_context_isolation_on_postgres",
+    "tests/unit/test_presales_agent.py::test_adversarial_mocks_fabricated_price_mixed_model_stale_citation_and_steps",
+    "tests/unit/test_presales_agent.py::test_presales_tool_isolation_forged_args_and_chunk_prompt_injection"
+  ]
+}

@@ -133,9 +133,11 @@ MIGRATION_DATABASE_URL="postgresql+psycopg://eca:eca_dev_password@localhost:5432
 # 运行全部单元测试与真实 PostgreSQL 16 集成测试（含 M1-01 ~ M1-08）
 uv run pytest -v
 
-# 运行 M1 确定性离线评测套件（Mock LLM 脚本回归，零真实 LLM 费用）
+# M1 原 8 题和 M2 的 82 项离线检查。需要独立的测试 PG 和本地 Qdrant，无模型费用
 uv run python evals/run_eval.py --suite all
 ```
+
+详见 [PR-11 评测与基线](docs/M2_PR11_BASELINE.md)。可用 `--suite m1` 或 `--suite m2` 单独运行。联合报告按 `m1`、`m2` 分组。执行 `uv run python -m evals.runners.m2_replay evals/reports/pr11/baseline.json` 可离线复核精排阈值，无需模型密钥。
 
 ---
 

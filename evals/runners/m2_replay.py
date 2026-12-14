@@ -11,7 +11,7 @@ from typing import Any
 from ecommerce_customer_agent.config import CHAT_MODEL, EMBEDDING_MODEL, RERANK_MODEL
 from ecommerce_customer_agent.rag.chunker import KnowledgeManifest
 from evals.runners.m2_cases import Evidence
-from evals.runners.m2_live import dev_cases
+from evals.runners.m2_live import calibration_cases, dev_cases
 from evals.runners.m2_metrics import summarize
 from evals.runners.m2_preflight import DATA, run_preflight
 
@@ -31,9 +31,14 @@ def replay(report: dict[str, Any]) -> dict[str, Any]:
     ):
         raise ValueError("Audit does not match the frozen development dataset")
     dev = dev_cases()
+    extra: list[Evidence] = []
+    if "calibration_sha256" in report:
+        sha, extra = calibration_cases()
+        if sha != report["calibration_sha256"]:
+            raise ValueError("Calibration digest mismatch")
     expected = {
         (case.case_id, at): (case, required, excluded)
-        for case in dev
+        for case in [*extra, *dev]
         if isinstance(case, Evidence)
         for at, required, excluded in case.checkpoints()
     }
@@ -49,6 +54,7 @@ def replay(report: dict[str, Any]) -> dict[str, Any]:
     observed = 0
     thresholds = sorted({report["threshold"], 0.35, 0.5, 0.7, 0.8, 0.9, 0.95})
     table: dict[float, list[float]] = {t: [] for t in thresholds}
+    ranks: dict[float, list[float]] = {t: [] for t in thresholds}
     kept: Counter[float] = Counter()
     abstentions: Counter[float] = Counter()
     for r in rows:
@@ -93,6 +99,9 @@ def replay(report: dict[str, Any]) -> dict[str, Any]:
             kept[t] += len(selected)
             if required:
                 table[t].append(len(set(required) & set(selected)) / len(required))
+                ranks[t].append(
+                    next((1 / i for i, cid in enumerate(selected, 1) if cid in required), 0.0)
+                )
             elif not selected:
                 abstentions[t] += 1
     return {
@@ -102,6 +111,7 @@ def replay(report: dict[str, Any]) -> dict[str, Any]:
             {
                 "threshold": t,
                 "recall": mean(table[t]),
+                "mrr": mean(ranks[t]),
                 "abstentions": abstentions[t],
                 "kept": kept[t],
             }

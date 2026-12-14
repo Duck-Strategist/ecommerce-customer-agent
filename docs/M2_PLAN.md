@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 状态 | 本地分支已在 `2158354` 合入 PR-10 和百炼迁移。售前修复见 [PR-06.6](#pr-06-6)。PR-11 整体验收与独立阈值复核待完成。编号为计划编号 |
+| 状态 | PR-11 以 `d2c1411` 为功能基线。[评测套件与开发集初标](M2_PR11_BASELINE.md)已完成，独立复核和整体验收待完成。编号为计划编号 |
 | 设计起点 | M1 合并提交 `d79c97f`，Alembic head 为 `20261212_0005` |
 | 规格基线 | [SPEC v1.3](./SPEC.md) §3–§8、§10，含 [§10.2 后续里程碑的边界测试](./SPEC.md#102-后续里程碑的边界测试) |
 | 交付方式 | 13 个开发 PR，另设 PR-06.5 独立检查。先看 [PR 路线图](#roadmap)，再按 [验收矩阵](#acceptance) 核对证据 |
@@ -349,11 +349,13 @@ uv run pytest tests/unit/test_m2_preflight.py tests/integration/test_m2_eval_see
 
 ### PR-11 — 增量评测、精排阈值初标与验收报告
 
-**分支** `feat/m2-evaluation` · **建议标题** `test(evals): add M2 regression suites and rerank calibration evidence` · **SPEC** §4.2、§8.2–§8.3、§10
+**分支** `codex/m2-evaluation` · **建议标题** `test(evals): add M2 regression suites and rerank calibration evidence` · **SPEC** §4.2、§8.2–§8.3、§10
+
+**进展**　11A 已建立离线套件，11B 在 `codex/m2-functional-fixes` 独立开展。11C 已采集[开发集基线](M2_PR11_BASELINE.md)，候选阈值为 0.80。11D 根据失败清单复查业务，11E 冻结功能提交后执行独立复核。当前默认阈值不变。
 
 **改动**　`evals/datasets/`、`evals/runners/`、`evals/run_eval.py`、`.github/workflows/ci.yml`、`README.md`，配套更新数据与评测计划中的进度和复现入口。
 
-- [ ] 保留 [M1 八条回归](../evals/datasets/README.md) 的原始清单、断言和执行模式。在 03.5 的 Schema、清单和预检基础上接入后续样本，扩展当前只运行 M1 的 `--suite all`。各套件分别列出计划数、执行数与失败数，漏跑不得判绿。
+- [x] 保留 [M1 八条回归](../evals/datasets/README.md) 的原始清单、断言和执行模式。已扩展 `--suite all`，分别列出各套件计划数、执行数与失败数，漏跑不得判绿。
 - [ ] 在核心、对抗和正常负样本中增补型号消歧、跨型号对比、缺货、时效陷阱、引用伪造、物流越权、改址和插问。检索样本标注查询时点、目标型号、有效版本和预期片段集合。多轮样本绑定合成身份、轮次、故障点与数据库终态，答案标签不传给模型。
 - [ ] 以独立 SQL、工具执行计数和事件记录核验权限与结果。分列 Recall@4、MRR、过滤正确率、引用溯源、路由和数据库终态。语义忠实度单列，Mock 结果仅说明脚本回归。FPR 保留分子、分母、N 与 Wilson 95% 区间。
 - [ ] 更新本地启动、建索引、发布与重建步骤，附可复现的脱敏报告。每次向 `main` 提交 PR 仍运行零真实模型费用的 Tier 1，检查 §8.3 的时间预算。
