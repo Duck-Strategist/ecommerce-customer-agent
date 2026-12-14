@@ -13,6 +13,17 @@ from langgraph.graph import END, START, StateGraph
 
 from ecommerce_customer_agent.auth.models import Principal
 from ecommerce_customer_agent.graph.checkpointer import THREAD_LEASE_CONFIG_KEY
+from ecommerce_customer_agent.graph.focus import (
+    FLOW_STEP_AWAITING_CONFIRMATION,
+    FLOW_TYPE_ADDRESS_CHANGE,
+    advance_idle_suspended_flows,
+    build_transient_turn_reset,
+    is_explicit_continue,
+    normalize_flow,
+    normalize_suspended_flows,
+    pop_suspended_flow_lifo,
+    suspend_active_flow,
+)
 from ecommerce_customer_agent.graph.llm import AgentLLMClient
 from ecommerce_customer_agent.graph.presales_agent import (
     AS_OF_CONFIG_KEY,
@@ -326,23 +337,17 @@ def build_order_lookup_graph(
             )
 
         # Reset per-turn facts, citations, flags, and hop counter on every turn
+        # while normalizing active/suspended flows for backward compatibility.
         return {
             "user_id": principal.user_id,
             "user_context_snapshot": user_context_snapshot,
             "rolling_summary": rolling_summary,
             "response_risk_level": "high",  # Buffered high-risk path by default
             "turn_guard_counter": 1,
-            "tool_facts": [],
-            "citations": [],
-            "guardrail_flags": [],
             "turn_input_text": masked_input,
-            "proposed_tools": [],
-            "tool_results": [],
-            "llm_draft": "",
-            "outcome": None,
-            "blocked_stage": None,
-            "final_response": "",
-            "guardrailed": False,
+            "active_flow": normalize_flow(state.get("active_flow")),
+            "suspended_flows": normalize_suspended_flows(state.get("suspended_flows")),
+            **build_transient_turn_reset(),
         }
 
     async def input_guardrail_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
@@ -402,17 +407,31 @@ def build_order_lookup_graph(
             )
         )
         turn_input = str(state.get("turn_input_text", ""))
-        active_flow = state.get("active_flow")
+        active_flow = normalize_flow(state.get("active_flow"))
+        suspended_flows = normalize_suspended_flows(state.get("suspended_flows"))
         has_active_addr_flow = (
-            isinstance(active_flow, dict)
-            and active_flow.get("flow_type") == "address_change_confirmation"
+            active_flow is not None and active_flow.get("flow_type") == FLOW_TYPE_ADDRESS_CHANGE
         )
 
-        # Deterministic server-side routing for active address-change confirmation/decline/prep
+        # Deterministic server-side routing for active address-change confirmation/continue/decline
+        if exec_service is not None and is_explicit_continue(turn_input) and suspended_flows:
+            restored, remaining = pop_suspended_flow_lifo(suspended_flows)
+            if restored is not None and restored.get("flow_type") == FLOW_TYPE_ADDRESS_CHANGE:
+                return {
+                    "turn_guard_counter": hops,
+                    "current_intent": "order",
+                    "active_flow": restored,
+                    "suspended_flows": remaining,
+                }
+
         if exec_service is not None and (
             is_explicit_confirmation(turn_input, intake) or is_explicit_decline(turn_input, intake)
         ):
-            has_pending_in_db = has_active_addr_flow or last_summary_id is not None
+            has_pending_in_db = (
+                has_active_addr_flow
+                or last_summary_id is not None
+                or any(f.get("flow_type") == FLOW_TYPE_ADDRESS_CHANGE for f in suspended_flows)
+            )
             if not has_pending_in_db:
                 conv_id = str(state.get("conversation_id", ""))
                 if conv_id:
@@ -448,6 +467,33 @@ def build_order_lookup_graph(
                 "guardrailed": True,
             }
 
+        # Handle focus suspension / idle aging on topic switches (SPEC §3.2)
+        focus_update: dict[str, Any] = {}
+        explicit_order_id = _extract_order_id_from_text(turn_input)
+        is_same_domain_order_switch = (
+            decision.intent == "order"
+            and active_flow is not None
+            and explicit_order_id is not None
+            and active_flow.get("order_id") is not None
+            and explicit_order_id != active_flow.get("order_id")
+        )
+        if active_flow is not None and (
+            decision.intent == "presales" or is_same_domain_order_switch
+        ):
+            transition = suspend_active_flow(
+                active_flow,
+                suspended_flows,
+                state.get("guardrail_flags", []),
+            )
+            focus_update = {
+                "active_flow": transition.active_flow,
+                "suspended_flows": transition.suspended_flows,
+                "guardrail_flags": transition.guardrail_flags,
+            }
+        elif active_flow is None and suspended_flows and decision.intent in ("presales", "order"):
+            kept_flows, _released = advance_idle_suspended_flows(suspended_flows)
+            focus_update = {"suspended_flows": kept_flows}
+
         if decision.intent == "presales":
             if catalog_service is None and knowledge_retriever is None:
                 return {
@@ -455,10 +501,12 @@ def build_order_lookup_graph(
                     "current_intent": "presales",
                     "outcome": "disabled_feature",
                     "final_response": prompts.safe_fallbacks["feature_disabled_m1"],
+                    **focus_update,
                 }
             return {
                 "turn_guard_counter": hops,
                 "current_intent": "presales",
+                **focus_update,
             }
 
         if decision.intent != "order":
@@ -467,11 +515,13 @@ def build_order_lookup_graph(
                 "current_intent": decision.intent,
                 "outcome": "disabled_feature",
                 "final_response": prompts.safe_fallbacks["feature_disabled_m1"],
+                **focus_update,
             }
 
         return {
             "turn_guard_counter": hops,
             "current_intent": "order",
+            **focus_update,
         }
 
     def route_after_router(state: AgentState) -> str:
@@ -509,8 +559,11 @@ def build_order_lookup_graph(
         thread_id = str(state.get("thread_id", ""))
         client_message_id = str(state.get("client_message_id", ""))
 
-        # Server-controlled Flow 1: Explicit customer confirmation (M2-08 topic-switch guard)
-        if exec_service is not None and is_explicit_confirmation(turn_input, intake):
+        # Server-controlled Flow 1: Explicit customer confirmation or continue (topic-switch guard)
+        is_continue_turn = is_explicit_continue(turn_input)
+        if exec_service is not None and (
+            is_explicit_confirmation(turn_input, intake) or is_continue_turn
+        ):
             if lease is None:
                 raise LeaseLostError(thread_id, "missing_lease_for_address_confirmation")
             pending_rows = await exec_service.list_pending_confirmations(
@@ -548,8 +601,8 @@ def build_order_lookup_graph(
 
             pending = matching[0]
             # Topic-switch protection: immediately preceding assistant turn MUST have
-            # displayed THIS exact confirmation's masked summary.
-            if last_summary_id != pending.confirmation_id:
+            # displayed THIS exact confirmation's masked summary; "continue" ALWAYS reprompts.
+            if is_continue_turn or last_summary_id != pending.confirmation_id:
                 if pending.is_expired:
                     await exec_service.expire_pending_confirmation(
                         principal=principal,
@@ -585,7 +638,10 @@ def build_order_lookup_graph(
                 return {
                     "turn_guard_counter": hops,
                     "active_flow": {
-                        "flow_type": "address_change_confirmation",
+                        "flow_type": FLOW_TYPE_ADDRESS_CHANGE,
+                        "action_type": "address_change",
+                        "step": FLOW_STEP_AWAITING_CONFIRMATION,
+                        "turns_idle": 0,
                         "confirmation_id": pending.confirmation_id,
                         "action_id": pending.action_id,
                         "order_id": pending.order_id,
@@ -794,7 +850,10 @@ def build_order_lookup_graph(
                 return {
                     "turn_guard_counter": hops,
                     "active_flow": {
-                        "flow_type": "address_change_confirmation",
+                        "flow_type": FLOW_TYPE_ADDRESS_CHANGE,
+                        "action_type": "address_change",
+                        "step": FLOW_STEP_AWAITING_CONFIRMATION,
+                        "turns_idle": 0,
                         "confirmation_id": conf_id,
                         "action_id": act_id,
                         "order_id": ord_id,
