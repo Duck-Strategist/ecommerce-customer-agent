@@ -546,40 +546,46 @@ class ChatTurnService:
                     action_id=str(recovery_payload),
                     consumed_client_message_id=client_message_id,
                 )
-                if recovered_dto is not None:
-                    committed = await self.commit_completed_turn(
-                        turn_input=recovery_turn_input,
-                        output=TurnExecutionOutput(
-                            content=recovered_dto.summary,
-                            risk_level="high",
-                            tool_summary=[recovered_dto.model_dump(mode="json")],
-                            citations=None,
-                            result_code="address_change_recovered",
-                            guardrailed=False,
-                        ),
-                        lease=lease,
-                        audit_actor_id="chat-turn-service",
-                        audit_action="chat_turn_recovered_execution",
+                if recovered_dto is None:
+                    raise ChatTurnError(
+                        status_code=409,
+                        code="turn_pending",
+                        message="该轮改址确认已提交但暂无法自动重建结果，请稍后重试或发起新轮次。",
+                        retryable=True,
                     )
-                    return (
-                        TurnResult(
-                            conversation_id=committed.conversation_id,
-                            thread_id=committed.thread_id,
-                            client_message_id=committed.client_message_id,
-                            user_message_id=committed.user_message_id,
-                            assistant_message_id=committed.assistant_message_id,
-                            content=committed.content,
-                            risk_level=committed.risk_level,
-                            tool_summary=committed.tool_summary,
-                            citations=committed.citations,
-                            trace_id=trace_id,
-                            status="completed",
-                            result_code=committed.result_code,
-                            replayed=True,
-                            guardrailed=committed.guardrailed,
-                        ),
-                        None,
-                    )
+                committed = await self.commit_completed_turn(
+                    turn_input=recovery_turn_input,
+                    output=TurnExecutionOutput(
+                        content=recovered_dto.summary,
+                        risk_level="high",
+                        tool_summary=[recovered_dto.model_dump(mode="json")],
+                        citations=None,
+                        result_code="address_change_recovered",
+                        guardrailed=False,
+                    ),
+                    lease=lease,
+                    audit_actor_id="chat-turn-service",
+                    audit_action="chat_turn_recovered_execution",
+                )
+                return (
+                    TurnResult(
+                        conversation_id=committed.conversation_id,
+                        thread_id=committed.thread_id,
+                        client_message_id=committed.client_message_id,
+                        user_message_id=committed.user_message_id,
+                        assistant_message_id=committed.assistant_message_id,
+                        content=committed.content,
+                        risk_level=committed.risk_level,
+                        tool_summary=committed.tool_summary,
+                        citations=committed.citations,
+                        trace_id=trace_id,
+                        status="completed",
+                        result_code=committed.result_code,
+                        replayed=True,
+                        guardrailed=committed.guardrailed,
+                    ),
+                    None,
+                )
 
             if recovery_kind == "committed_decline" and isinstance(recovery_payload, dict):
                 decl_order_id = str(recovery_payload.get("order_id") or "")

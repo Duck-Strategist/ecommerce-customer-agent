@@ -2116,3 +2116,84 @@ class AddressChangeExecutionService:
             replayed=False,
             audit_id=declined_audit_id,
         )
+
+    async def expire_pending_confirmation(
+        self,
+        *,
+        principal: Principal,
+        conversation_id: str,
+        confirmation_id: str,
+        lease: ThreadLease,
+        trace_id: str,
+    ) -> bool:
+        """Transition an expired pending confirmation to terminal ``expired`` under lease."""
+        if principal.role != "customer":
+            raise PermissionError("Only customer principals may expire address confirmations")
+        normalized_conf_id = confirmation_id.strip()
+        if not normalized_conf_id:
+            return False
+
+        async with self._session_factory() as session:
+            try:
+                conv_repo = ConversationRepository(session)
+                conversation = await conv_repo.get_by_id_for_user(
+                    user_id=principal.user_id,
+                    conversation_id=conversation_id,
+                )
+                if conversation is None:
+                    await session.rollback()
+                    return False
+                if lease.thread_id != conversation.thread_id:
+                    raise LeaseLostError(lease.thread_id, "thread_mismatch")
+                await assert_lease_held_in_tx(session, lease)
+
+                confirm_repo = UserConfirmationRepository(session)
+                locked = await confirm_repo.get_by_id_for_user(
+                    confirmation_id=normalized_conf_id,
+                    user_id=principal.user_id,
+                    conversation_id=conversation.conversation_id,
+                    for_update=True,
+                )
+                if locked is None or locked.status != "pending":
+                    await session.rollback()
+                    return False
+
+                is_expired = await confirm_repo.is_expired_now(
+                    confirmation_id=locked.confirmation_id,
+                    user_id=principal.user_id,
+                    conversation_id=conversation.conversation_id,
+                )
+                if not is_expired:
+                    await session.rollback()
+                    return False
+
+                transitioned = await confirm_repo.transition_pending_status(
+                    confirmation_id=locked.confirmation_id,
+                    user_id=principal.user_id,
+                    conversation_id=conversation.conversation_id,
+                    new_status="expired",
+                )
+                if transitioned:
+                    await append_fenced_audit_log(
+                        session,
+                        lease,
+                        actor_type="system",
+                        actor_id="address-change-service",
+                        action="address_change_confirmation_expired",
+                        resource_type="user_confirmation",
+                        resource_id=locked.confirmation_id,
+                        trace_id=trace_id,
+                        detail={
+                            "confirmation_id": locked.confirmation_id,
+                            "action_id": locked.action_id,
+                            "order_id": str(locked.action_payload.get("order_id") or ""),
+                            "conversation_id": conversation.conversation_id,
+                        },
+                    )
+                    await session.commit()
+                    return True
+                await session.rollback()
+                return False
+            except Exception:
+                await session.rollback()
+                raise
