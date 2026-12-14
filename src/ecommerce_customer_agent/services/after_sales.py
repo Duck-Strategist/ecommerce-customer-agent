@@ -12,15 +12,16 @@ Covers SPEC §5.3 and §6.1:
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field
-from sqlalchemy import select, text
+from sqlalchemy import CursorResult, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ecommerce_customer_agent.auth.models import Principal
@@ -28,9 +29,13 @@ from ecommerce_customer_agent.config import Settings
 from ecommerce_customer_agent.db.models.after_sales import (
     ACTIVE_AFTER_SALES_STATUSES,
     AfterSalesTicket,
+    RiskAssessment,
 )
+from ecommerce_customer_agent.db.models.approval import ApprovalRequest
+from ecommerce_customer_agent.db.models.audit_log import AuditLog
 from ecommerce_customer_agent.db.models.confirmation import UserConfirmation
 from ecommerce_customer_agent.db.models.order import Order, OrderItem
+from ecommerce_customer_agent.db.repositories.after_sales import AfterSalesRepository
 from ecommerce_customer_agent.db.repositories.confirmations import UserConfirmationRepository
 from ecommerce_customer_agent.db.repositories.conversations import ConversationRepository
 from ecommerce_customer_agent.observability.logging import get_logger
@@ -1079,3 +1084,894 @@ class AfterSalesPreparationService:
             replayed=False,
             invalidated_confirmation_ids=invalidated_ids,
         )
+
+
+class AfterSalesSubmissionResult(BaseModel):
+    """Structured result of Tx-1 confirmed after-sales submission (SPEC §5.2, §6.1)."""
+
+    ok: bool
+    error_code: str | None = None
+    summary: str
+    decision: Literal["auto_approve", "require_review", "reject"] | None = None
+    risk_level: Literal["low", "high"] | None = None
+    hit_rules: list[str] = Field(default_factory=list)
+    risk_reasons: list[str] = Field(default_factory=list)
+    refund_requests_30d: int | None = None
+    confirmation_id: str | None = None
+    action_id: str | None = None
+    ticket_id: str | None = None
+    ticket_type: str | None = None
+    ticket_status: str | None = None
+    assessment_id: str | None = None
+    approval_id: str | None = None
+    approval_status: str | None = None
+    approval_expires_at: datetime | None = None
+    review_scope: str | None = None
+    order_id: str | None = None
+    order_item_id: str | None = None
+    refund_amount: str | None = None
+    policy_version: str | None = None
+    replayed: bool = False
+    reused_existing_ticket: bool = False
+    reconfirmation_required: bool = False
+    existing_active_ticket_id: str | None = None
+    existing_active_ticket_type: str | None = None
+    existing_active_ticket_status: str | None = None
+
+
+class SimulatedSettlementResult(BaseModel):
+    """Structured result of simulated processing settlement (SPEC §5.2)."""
+
+    ok: bool
+    error_code: str | None = None
+    summary: str
+    ticket_id: str
+    status: str | None = None
+    outcome_reason: str | None = None
+    replayed: bool = False
+
+
+class AfterSalesSubmissionService:
+    """Tx-1 atomic after-sales submission service with authoritative RiskEngine.
+
+    Executes in ``READ COMMITTED`` with strict lock ordering:
+    ``thread_execution_leases -> conversations -> users -> orders -> order_items -> confirmations``.
+    """
+
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        *,
+        hmac_secret: str | bytes,
+        policy_version: str = "2026.12.v1",
+        auto_approve_max_amount: Decimal = Decimal("500.00"),
+        refund_30d_threshold: int = 3,
+        approval_ttl_seconds: int = 86400,
+        default_review_scope: str = "demo-store",
+        fault_hook: Callable[[str], None] | None = None,
+    ) -> None:
+        self._session_factory = session_factory
+        self._hmac_secret = hmac_secret
+        self._policy_version = policy_version
+        self._auto_approve_max_amount = auto_approve_max_amount
+        self._refund_30d_threshold = refund_30d_threshold
+        self._approval_ttl_seconds = approval_ttl_seconds
+        self._default_review_scope = default_review_scope
+        self._fault_hook = fault_hook
+
+    @classmethod
+    def from_settings(
+        cls,
+        session_factory: async_sessionmaker[AsyncSession],
+        settings: Settings,
+        *,
+        fault_hook: Callable[[str], None] | None = None,
+    ) -> AfterSalesSubmissionService:
+        return cls(
+            session_factory,
+            hmac_secret=settings.hmac_signing_secret.get_secret_value(),
+            policy_version=settings.after_sales_policy_version,
+            auto_approve_max_amount=settings.risk_auto_approve_max_amount,
+            refund_30d_threshold=settings.risk_refund_30d_threshold,
+            approval_ttl_seconds=settings.approval_ttl_seconds,
+            default_review_scope=settings.default_review_scope,
+            fault_hook=fault_hook,
+        )
+
+    def _emit_fault(self, stage: str) -> None:
+        if self._fault_hook is not None:
+            self._fault_hook(stage)
+
+    async def _build_committed_replay_result(
+        self,
+        repo: AfterSalesRepository,
+        *,
+        user_id: str,
+        confirmation: UserConfirmation,
+    ) -> AfterSalesSubmissionResult | None:
+        action_id = confirmation.action_id
+        assessment = await repo.get_assessment_by_action_id(user_id=user_id, action_id=action_id)
+        ticket = await repo.get_ticket_by_action_id(user_id=user_id, action_id=action_id)
+        approval = await repo.get_approval_by_action_id(action_id=action_id)
+        if assessment is None and ticket is None:
+            return None
+
+        payload = confirmation.action_payload
+        order_id = str(payload.get("order_id", ""))
+        order_item_id = str(payload.get("order_item_id", ""))
+        ticket_type = (
+            ticket.ticket_type if ticket is not None else str(payload.get("ticket_type", ""))
+        )
+        refund_amount = (
+            format_decimal_2dp(Decimal(ticket.refund_amount))
+            if ticket is not None
+            else str(payload.get("refund_amount", "0.00"))
+        )
+        decision = assessment.decision if assessment is not None else None
+        risk_level = assessment.risk_level if assessment is not None else None
+        hit_rules = list(assessment.hit_rules) if assessment is not None else []
+        risk_reasons = list(approval.risk_reasons) if approval is not None else []
+
+        if decision == "reject":
+            summary = "该售后确认经确认后复核不符合受理条件，未创建售后单（已复用原结果）。"
+        elif decision == "require_review" and ticket is not None and approval is not None:
+            summary = (
+                f"售后单 {ticket.ticket_id} 已提交人工审核（审批单 {approval.approval_id}），"
+                "请等待审核员处理。"
+            )
+        elif ticket is not None:
+            summary = (
+                f"售后单 {ticket.ticket_id} 已获批准并进入模拟处理队列（状态：{ticket.status}）。"
+            )
+        else:
+            summary = "已复用该售后动作的既有处理结果。"
+
+        return AfterSalesSubmissionResult(
+            ok=True,
+            error_code=None,
+            summary=summary,
+            decision=decision,  # type: ignore[arg-type]
+            risk_level=risk_level,  # type: ignore[arg-type]
+            hit_rules=hit_rules,
+            risk_reasons=risk_reasons,
+            refund_requests_30d=assessment.refund_requests_30d if assessment is not None else None,
+            confirmation_id=confirmation.confirmation_id,
+            action_id=action_id,
+            ticket_id=ticket.ticket_id if ticket is not None else None,
+            ticket_type=ticket_type,
+            ticket_status=ticket.status if ticket is not None else None,
+            assessment_id=assessment.assessment_id if assessment is not None else None,
+            approval_id=approval.approval_id if approval is not None else None,
+            approval_status=approval.status if approval is not None else None,
+            approval_expires_at=approval.expires_at if approval is not None else None,
+            review_scope=approval.review_scope if approval is not None else None,
+            order_id=order_id,
+            order_item_id=order_item_id,
+            refund_amount=refund_amount,
+            policy_version=(
+                assessment.policy_version
+                if assessment is not None
+                else str(payload.get("policy_version", self._policy_version))
+            ),
+            replayed=True,
+        )
+
+    def _build_existing_active_result(
+        self,
+        *,
+        active: AfterSalesTicket,
+        requested_ticket_type: str,
+        confirmation: UserConfirmation,
+    ) -> AfterSalesSubmissionResult:
+        if active.ticket_type == requested_ticket_type:
+            return AfterSalesSubmissionResult(
+                ok=True,
+                error_code=None,
+                summary=(
+                    f"该明细已有同类型有效售后单 {active.ticket_id}（状态：{active.status}），"
+                    "已直接复用原工单，未重复创建。"
+                ),
+                confirmation_id=confirmation.confirmation_id,
+                action_id=active.action_id,
+                ticket_id=active.ticket_id,
+                ticket_type=active.ticket_type,
+                ticket_status=active.status,
+                order_id=active.order_id,
+                order_item_id=active.order_item_id,
+                refund_amount=format_decimal_2dp(Decimal(active.refund_amount)),
+                reused_existing_ticket=True,
+                existing_active_ticket_id=active.ticket_id,
+                existing_active_ticket_type=active.ticket_type,
+                existing_active_ticket_status=active.status,
+            )
+        return AfterSalesSubmissionResult(
+            ok=False,
+            error_code="active_ticket_conflict",
+            summary=(
+                f"该商品明细已有其他类型的有效售后单 {active.ticket_id}"
+                f"（类型：{active.ticket_type}，状态：{active.status}），"
+                f"不可同时提交 {requested_ticket_type}。"
+            ),
+            confirmation_id=confirmation.confirmation_id,
+            action_id=confirmation.action_id,
+            order_id=active.order_id,
+            order_item_id=active.order_item_id,
+            existing_active_ticket_id=active.ticket_id,
+            existing_active_ticket_type=active.ticket_type,
+            existing_active_ticket_status=active.status,
+        )
+
+    async def submit_confirmed_after_sales(
+        self,
+        *,
+        principal: Principal,
+        conversation_id: str,
+        confirmation_id: str,
+        consumed_client_message_id: str,
+        lease: ThreadLease,
+        trace_id: str,
+        review_scope: str | None = None,
+    ) -> AfterSalesSubmissionResult:
+        """Execute Tx-1 atomically in ``READ COMMITTED`` after explicit customer confirmation."""
+        from ecommerce_customer_agent.guardrails.risk_engine import (
+            RiskEvaluationInput,
+            evaluate_authoritative_risk,
+        )
+
+        resolved_scope = review_scope or self._default_review_scope
+        # Unlocked pre-lookup to identify order_id/order_item_id for strict lock ordering
+        async with self._session_factory() as pre_session:
+            pre_conf = await UserConfirmationRepository(pre_session).get_by_id_for_user(
+                user_id=principal.user_id,
+                conversation_id=conversation_id,
+                confirmation_id=confirmation_id,
+            )
+            if pre_conf is None:
+                return AfterSalesSubmissionResult(
+                    ok=False,
+                    error_code="confirmation_not_found",
+                    summary="未找到对应的本人确认记录，无法提交售后申请。",
+                )
+            if pre_conf.action_type != AFTER_SALES_ACTION_TYPE:
+                return AfterSalesSubmissionResult(
+                    ok=False,
+                    error_code="unsupported_action_type",
+                    summary="该确认记录不属于售后提交操作，已拒绝执行。",
+                    confirmation_id=pre_conf.confirmation_id,
+                    action_id=pre_conf.action_id,
+                )
+            pre_order_id = str(pre_conf.action_payload.get("order_id", ""))
+            pre_item_id = str(pre_conf.action_payload.get("order_item_id", ""))
+            pre_ticket_type = str(pre_conf.action_payload.get("ticket_type", ""))
+
+        try:
+            async with self._session_factory() as session, session.begin():
+                await session.execute(text("SET TRANSACTION ISOLATION LEVEL READ COMMITTED"))
+                # Strict lock order: Lease -> Conv -> User -> Order -> Item -> Confirmation
+                await assert_lease_held_in_tx(session, lease)
+
+                repo = AfterSalesRepository(session)
+                conf_repo = UserConfirmationRepository(session)
+
+                conv = await repo.lock_conversation_for_user(
+                    user_id=principal.user_id,
+                    conversation_id=conversation_id,
+                )
+                if conv is None or conv.thread_id != lease.thread_id:
+                    raise ConversationNotFoundError(conversation_id)
+
+                user = await repo.lock_user(user_id=principal.user_id)
+                if user is None:
+                    return AfterSalesSubmissionResult(
+                        ok=False,
+                        error_code="user_not_found",
+                        summary="未找到对应的顾客账号，无法提交售后申请。",
+                    )
+
+                order = await repo.lock_order_for_user(
+                    user_id=principal.user_id,
+                    order_id=pre_order_id,
+                )
+                item = (
+                    await repo.lock_order_item(
+                        order_id=pre_order_id,
+                        order_item_id=pre_item_id,
+                    )
+                    if order is not None
+                    else None
+                )
+                conf = await conf_repo.get_by_id_for_user(
+                    user_id=principal.user_id,
+                    conversation_id=conversation_id,
+                    confirmation_id=confirmation_id,
+                    for_update=True,
+                )
+                if conf is None:
+                    return AfterSalesSubmissionResult(
+                        ok=False,
+                        error_code="confirmation_not_found",
+                        summary="未找到对应的本人确认记录，无法提交售后申请。",
+                    )
+
+                # 1. Idempotent replay check by (user, conversation, action_id, consumed_turn)
+                if conf.status == "confirmed":
+                    if conf.consumed_client_message_id == consumed_client_message_id:
+                        replayed = await self._build_committed_replay_result(
+                            repo,
+                            user_id=principal.user_id,
+                            confirmation=conf,
+                        )
+                        if replayed is not None:
+                            return replayed
+                    return AfterSalesSubmissionResult(
+                        ok=False,
+                        error_code="confirmation_already_consumed",
+                        summary="该确认记录已在其他轮次消费，不可重复使用。",
+                        confirmation_id=conf.confirmation_id,
+                        action_id=conf.action_id,
+                    )
+
+                # Also check if action_id already committed via another recovery path
+                existing_replay = await self._build_committed_replay_result(
+                    repo,
+                    user_id=principal.user_id,
+                    confirmation=conf,
+                )
+                if existing_replay is not None:
+                    return existing_replay
+
+                # 2. Verify confirmation action_type and HMAC integrity
+                if not verify_after_sales_confirmation_hmac(
+                    conf,
+                    hmac_secret=self._hmac_secret,
+                ):
+                    conf.status = "invalidated"
+                    await append_fenced_audit_log(
+                        session,
+                        lease=lease,
+                        actor_type="user",
+                        actor_id=principal.user_id,
+                        action="after_sales_confirmation_hmac_invalid",
+                        resource_type="user_confirmation",
+                        resource_id=conf.confirmation_id,
+                        trace_id=trace_id,
+                        detail={"action_id": conf.action_id},
+                    )
+                    return AfterSalesSubmissionResult(
+                        ok=False,
+                        error_code="confirmation_hmac_invalid",
+                        summary="确认快照完整性校验失败，原确认已失效，请重新发起申请。",
+                        confirmation_id=conf.confirmation_id,
+                        action_id=conf.action_id,
+                    )
+
+                now_utc = await repo.get_db_now()
+
+                # 3. Check confirmation status and DB-clock expiration
+                if conf.status != "pending":
+                    return AfterSalesSubmissionResult(
+                        ok=False,
+                        error_code=f"confirmation_{conf.status}",
+                        summary=f"确认记录当前状态为 {conf.status}，请重新准备确认后再提交。",
+                        confirmation_id=conf.confirmation_id,
+                        action_id=conf.action_id,
+                    )
+
+                if conf.expires_at <= now_utc:
+                    conf.status = "expired"
+                    await append_fenced_audit_log(
+                        session,
+                        lease=lease,
+                        actor_type="user",
+                        actor_id=principal.user_id,
+                        action="after_sales_confirmation_expired",
+                        resource_type="user_confirmation",
+                        resource_id=conf.confirmation_id,
+                        trace_id=trace_id,
+                        detail={"action_id": conf.action_id},
+                    )
+                    return AfterSalesSubmissionResult(
+                        ok=False,
+                        error_code="confirmation_expired",
+                        summary="确认已超过 10 分钟有效期，请重新核对并确认后再提交。",
+                        confirmation_id=conf.confirmation_id,
+                        action_id=conf.action_id,
+                    )
+
+                if order is None or item is None:
+                    return AfterSalesSubmissionResult(
+                        ok=False,
+                        error_code="order_not_found",
+                        summary="未找到对应的本人订单或商品明细，无法提交售后申请。",
+                        confirmation_id=conf.confirmation_id,
+                        action_id=conf.action_id,
+                    )
+
+                payload = conf.action_payload
+                ticket_type: AfterSalesTicketType = payload["ticket_type"]
+                reason_code: AfterSalesReasonCode = payload["reason_code"]
+                masked_reason = mask_text(str(payload["reason"]))
+                stored_refund_str = str(payload["refund_amount"])
+                stored_policy_ver = str(payload["policy_version"])
+
+                # 4. Cross-action active ticket reuse/conflict (never create 2nd ticket)
+                existing_tickets_orm = await repo.list_tickets_for_item(
+                    user_id=principal.user_id,
+                    order_item_id=item.order_item_id,
+                )
+                for t_row in existing_tickets_orm:
+                    if (
+                        t_row.status in _ACTIVE_TICKET_STATUS_SET
+                        and t_row.action_id != conf.action_id
+                    ):
+                        return self._build_existing_active_result(
+                            active=t_row,
+                            requested_ticket_type=ticket_type,
+                            confirmation=conf,
+                        )
+
+                # 5. Re-evaluate fresh eligibility & check amount/policy drift (SPEC §5.3)
+                existing_snapshots = [ExistingItemTicket.from_orm(r) for r in existing_tickets_orm]
+                eligibility = evaluate_item_after_sales_eligibility(
+                    order_id=order.order_id,
+                    order_status=order.status,
+                    delivered_at=order.delivered_at,
+                    order_item_id=item.order_item_id,
+                    quantity=item.quantity,
+                    unit_price=Decimal(item.unit_price),
+                    is_activated=item.is_activated,
+                    is_opened=item.is_opened,
+                    ticket_type=ticket_type,
+                    reason_code=reason_code,
+                    existing_tickets=existing_snapshots,
+                    policy_version=self._policy_version,
+                    now=now_utc,
+                )
+
+                fresh_refund_str = format_decimal_2dp(eligibility.eligible_refund_amount)
+                if eligibility.eligible and (
+                    stored_policy_ver != self._policy_version
+                    or stored_refund_str != fresh_refund_str
+                ):
+                    conf.status = "invalidated"
+                    await append_fenced_audit_log(
+                        session,
+                        lease=lease,
+                        actor_type="user",
+                        actor_id=principal.user_id,
+                        action="after_sales_confirmation_invalidated_drift",
+                        resource_type="user_confirmation",
+                        resource_id=conf.confirmation_id,
+                        trace_id=trace_id,
+                        detail={
+                            "action_id": conf.action_id,
+                            "old_refund_amount": stored_refund_str,
+                            "new_refund_amount": fresh_refund_str,
+                            "old_policy_version": stored_policy_ver,
+                            "new_policy_version": self._policy_version,
+                        },
+                    )
+                    return AfterSalesSubmissionResult(
+                        ok=False,
+                        error_code="reconfirmation_required",
+                        summary=(
+                            "确认后检测到可退金额或政策版本已变更，原确认已失效，"
+                            f"最新预估金额为 ¥{fresh_refund_str}"
+                            f"（版本 {self._policy_version}），请重新确认。"
+                        ),
+                        confirmation_id=conf.confirmation_id,
+                        action_id=conf.action_id,
+                        order_id=order.order_id,
+                        order_item_id=item.order_item_id,
+                        refund_amount=fresh_refund_str,
+                        policy_version=self._policy_version,
+                        reconfirmation_required=True,
+                    )
+
+                # 6. Conditional claim of pending confirmation (must affect exactly 1 row)
+                claim_res = await session.execute(
+                    text(
+                        """
+                        UPDATE user_confirmations
+                        SET status = 'confirmed',
+                            confirmed_at = clock_timestamp(),
+                            consumed_client_message_id = :consumed_cmsg
+                        WHERE confirmation_id = :cid
+                          AND user_id = :uid
+                          AND conversation_id = :conv_id
+                          AND action_type = :action_type
+                          AND status = 'pending'
+                          AND expires_at > clock_timestamp()
+                        """
+                    ),
+                    {
+                        "consumed_cmsg": consumed_client_message_id,
+                        "cid": conf.confirmation_id,
+                        "uid": principal.user_id,
+                        "conv_id": conversation_id,
+                        "action_type": AFTER_SALES_ACTION_TYPE,
+                    },
+                )
+                if int(cast(CursorResult[Any], claim_res).rowcount or 0) != 1:
+                    return AfterSalesSubmissionResult(
+                        ok=False,
+                        error_code="confirmation_claim_failed",
+                        summary="确认记录已过期或已被处理，请重新发起确认。",
+                        confirmation_id=conf.confirmation_id,
+                        action_id=conf.action_id,
+                    )
+                self._emit_fault("after_claim_confirmation")
+
+                # 7. Fresh DB clock + 720h R4 count (only for eligible refund types)
+                refund_requests_30d: int | None = None
+                if eligibility.eligible and ticket_type in _REFUND_TICKET_TYPES:
+                    r4_now = await repo.get_db_now()
+                    prior_count = await repo.count_prior_refund_requests_720h(
+                        user_id=principal.user_id,
+                        now_utc=r4_now,
+                        exclude_action_id=conf.action_id,
+                    )
+                    refund_requests_30d = prior_count + 1
+
+                # 8. Pure Python authoritative RiskEngine evaluation
+                risk = evaluate_authoritative_risk(
+                    RiskEvaluationInput(
+                        eligibility=eligibility,
+                        is_activated=item.is_activated,
+                        refund_requests_30d=refund_requests_30d,
+                        auto_approve_max_amount=self._auto_approve_max_amount,
+                        refund_30d_threshold=self._refund_30d_threshold,
+                    )
+                )
+
+                # 9. Persist outcome atomically in FK order
+                assessment_id = f"asm_{uuid.uuid4().hex[:16]}"
+
+                if risk.decision == "reject":
+                    session.add(
+                        RiskAssessment(
+                            assessment_id=assessment_id,
+                            ticket_id=None,
+                            user_id=principal.user_id,
+                            order_item_id=item.order_item_id,
+                            action_id=conf.action_id,
+                            stage="authoritative",
+                            policy_version=risk.policy_version,
+                            hit_rules=[],
+                            refund_requests_30d=None,
+                            risk_level=None,
+                            decision="reject",
+                        )
+                    )
+                    await session.flush()
+                    self._emit_fault("after_insert_assessment")
+                    await append_fenced_audit_log(
+                        session,
+                        lease=lease,
+                        actor_type="user",
+                        actor_id=principal.user_id,
+                        action="after_sales_rejected_post_confirmation",
+                        resource_type="risk_assessment",
+                        resource_id=assessment_id,
+                        trace_id=trace_id,
+                        detail={
+                            "action_id": conf.action_id,
+                            "order_id": order.order_id,
+                            "order_item_id": item.order_item_id,
+                            "rejection_code": eligibility.rejection_code,
+                        },
+                    )
+                    self._emit_fault("after_append_audit")
+                    return AfterSalesSubmissionResult(
+                        ok=True,
+                        error_code=eligibility.rejection_code,
+                        summary=eligibility.summary,
+                        decision="reject",
+                        risk_level=None,
+                        hit_rules=[],
+                        risk_reasons=[],
+                        refund_requests_30d=None,
+                        confirmation_id=conf.confirmation_id,
+                        action_id=conf.action_id,
+                        assessment_id=assessment_id,
+                        order_id=order.order_id,
+                        order_item_id=item.order_item_id,
+                        ticket_type=ticket_type,
+                        refund_amount="0.00",
+                        policy_version=risk.policy_version,
+                    )
+
+                # Accepted: insert ticket FIRST, then assessment
+                ticket_id = f"tkt_{uuid.uuid4().hex[:16]}"
+                target_ticket_status = (
+                    "processing" if risk.decision == "auto_approve" else "pending_review"
+                )
+                session.add(
+                    AfterSalesTicket(
+                        ticket_id=ticket_id,
+                        order_id=order.order_id,
+                        order_item_id=item.order_item_id,
+                        user_id=principal.user_id,
+                        action_id=conf.action_id,
+                        ticket_type=ticket_type,
+                        status=target_ticket_status,
+                        refund_amount=eligibility.eligible_refund_amount,
+                        reason=masked_reason,
+                        reason_code=reason_code,
+                        outcome_reason=None,
+                        idempotency_key=f"as:{conf.action_id}",
+                    )
+                )
+                await session.flush()
+                self._emit_fault("after_insert_ticket")
+
+                session.add(
+                    RiskAssessment(
+                        assessment_id=assessment_id,
+                        ticket_id=ticket_id,
+                        user_id=principal.user_id,
+                        order_item_id=item.order_item_id,
+                        action_id=conf.action_id,
+                        stage="authoritative",
+                        policy_version=risk.policy_version,
+                        hit_rules=list(risk.hit_rules),
+                        refund_requests_30d=risk.refund_requests_30d,
+                        risk_level=risk.risk_level,
+                        decision=risk.decision,
+                    )
+                )
+                await session.flush()
+                self._emit_fault("after_insert_assessment")
+
+                if risk.decision == "auto_approve":
+                    await append_fenced_audit_log(
+                        session,
+                        lease=lease,
+                        actor_type="user",
+                        actor_id=principal.user_id,
+                        action="after_sales_auto_approved_processing",
+                        resource_type="after_sales_ticket",
+                        resource_id=ticket_id,
+                        trace_id=trace_id,
+                        detail={
+                            "action_id": conf.action_id,
+                            "assessment_id": assessment_id,
+                            "ticket_type": ticket_type,
+                            "refund_amount": fresh_refund_str,
+                            "refund_requests_30d": risk.refund_requests_30d,
+                            "status": "processing",
+                        },
+                    )
+                    self._emit_fault("after_append_audit")
+                    return AfterSalesSubmissionResult(
+                        ok=True,
+                        error_code=None,
+                        summary=(
+                            f"售后单 {ticket_id} 已自动受理并进入模拟处理队列"
+                            f"（状态：processing），受理金额 ¥{fresh_refund_str}"
+                            "（注：模拟处理状态不代表真实资金已到账）。"
+                        ),
+                        decision="auto_approve",
+                        risk_level="low",
+                        hit_rules=[],
+                        risk_reasons=[],
+                        refund_requests_30d=risk.refund_requests_30d,
+                        confirmation_id=conf.confirmation_id,
+                        action_id=conf.action_id,
+                        ticket_id=ticket_id,
+                        ticket_type=ticket_type,
+                        ticket_status="processing",
+                        assessment_id=assessment_id,
+                        order_id=order.order_id,
+                        order_item_id=item.order_item_id,
+                        refund_amount=fresh_refund_str,
+                        policy_version=risk.policy_version,
+                    )
+
+                # High risk: create approval_requests + set conversation gate + audit
+                approval_id = f"apr_{uuid.uuid4().hex[:16]}"
+                approval_expires_at = now_utc + timedelta(seconds=self._approval_ttl_seconds)
+                approval_snapshot = {
+                    "order_id": order.order_id,
+                    "order_item_id": item.order_item_id,
+                    "product_model": item.product_model_snapshot,
+                    "product_name": item.product_name_snapshot,
+                    "ticket_type": ticket_type,
+                    "reason_code": reason_code,
+                    "reason": masked_reason,
+                    "refund_amount": fresh_refund_str,
+                    "policy_version": risk.policy_version,
+                }
+                session.add(
+                    ApprovalRequest(
+                        approval_id=approval_id,
+                        ticket_id=ticket_id,
+                        assessment_id=assessment_id,
+                        conversation_id=conversation_id,
+                        thread_id=conv.thread_id,
+                        action_id=conf.action_id,
+                        pending_actor="reviewer",
+                        review_scope=resolved_scope,
+                        origin_client_message_id=consumed_client_message_id,
+                        action_payload=approval_snapshot,
+                        payload_hash=conf.payload_hash,
+                        policy_version=risk.policy_version,
+                        risk_reasons=list(risk.hit_rules),
+                        status="pending",
+                        resume_status="not_started",
+                        resume_attempts=0,
+                        expires_at=approval_expires_at,
+                    )
+                )
+                await session.flush()
+                self._emit_fault("after_insert_approval")
+
+                conv.status = "awaiting_approval"
+                conv.active_pending_approval_id = approval_id
+                conv.updated_at = now_utc
+                await session.flush()
+                self._emit_fault("after_set_conversation_gate")
+
+                await append_fenced_audit_log(
+                    session,
+                    lease=lease,
+                    actor_type="user",
+                    actor_id=principal.user_id,
+                    action="after_sales_submitted_pending_review",
+                    resource_type="approval_request",
+                    resource_id=approval_id,
+                    trace_id=trace_id,
+                    detail={
+                        "action_id": conf.action_id,
+                        "ticket_id": ticket_id,
+                        "assessment_id": assessment_id,
+                        "review_scope": resolved_scope,
+                        "hit_rules": list(risk.hit_rules),
+                        "refund_amount": fresh_refund_str,
+                        "refund_requests_30d": risk.refund_requests_30d,
+                    },
+                )
+                self._emit_fault("after_append_audit")
+                return AfterSalesSubmissionResult(
+                    ok=True,
+                    error_code=None,
+                    summary=(
+                        f"售后单 {ticket_id} 已提交人工审核（审批单 {approval_id}），"
+                        "审核完成后系统将自动推进处理。"
+                    ),
+                    decision="require_review",
+                    risk_level="high",
+                    hit_rules=list(risk.hit_rules),
+                    risk_reasons=list(risk.risk_reasons),
+                    refund_requests_30d=risk.refund_requests_30d,
+                    confirmation_id=conf.confirmation_id,
+                    action_id=conf.action_id,
+                    ticket_id=ticket_id,
+                    ticket_type=ticket_type,
+                    ticket_status="pending_review",
+                    assessment_id=assessment_id,
+                    approval_id=approval_id,
+                    approval_status="pending",
+                    approval_expires_at=approval_expires_at,
+                    review_scope=resolved_scope,
+                    order_id=order.order_id,
+                    order_item_id=item.order_item_id,
+                    refund_amount=fresh_refund_str,
+                    policy_version=risk.policy_version,
+                )
+        except IntegrityError:
+            # Unique conflict already rolled back; re-read owner-scoped state cleanly
+            async with self._session_factory() as read_session:
+                repo = AfterSalesRepository(read_session)
+                conf_repo = UserConfirmationRepository(read_session)
+                conf_row = await conf_repo.get_by_id_for_user(
+                    user_id=principal.user_id,
+                    conversation_id=conversation_id,
+                    confirmation_id=confirmation_id,
+                )
+                if conf_row is not None:
+                    replayed = await self._build_committed_replay_result(
+                        repo,
+                        user_id=principal.user_id,
+                        confirmation=conf_row,
+                    )
+                    if replayed is not None:
+                        return replayed
+                    active = await repo.get_active_ticket_for_item(
+                        user_id=principal.user_id,
+                        order_item_id=pre_item_id,
+                    )
+                    if active is not None:
+                        return self._build_existing_active_result(
+                            active=active,
+                            requested_ticket_type=pre_ticket_type,
+                            confirmation=conf_row,
+                        )
+            raise
+
+
+class AfterSalesSettlementService:
+    """Explicit test/demo-only simulated settlement service (SPEC §5.2).
+
+    Chat/LLM tools MUST NEVER have access to this service.
+    """
+
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._session_factory = session_factory
+
+    async def settle_processing_ticket(
+        self,
+        *,
+        ticket_id: str,
+        target_status: Literal["completed", "failed"],
+        outcome_reason: str,
+        actor_id: str = "demo-settlement-cli",
+        trace_id: str | None = None,
+    ) -> SimulatedSettlementResult:
+        """Conditionally transition a ``processing`` ticket to ``completed`` or ``failed``."""
+        masked_reason = mask_text(outcome_reason.strip()) or f"simulated_{target_status}"
+        resolved_trace = trace_id or f"tr_settle_{uuid.uuid4().hex[:12]}"
+
+        async with self._session_factory() as session, session.begin():
+            repo = AfterSalesRepository(session)
+            updated = await repo.conditional_settle_processing_ticket(
+                ticket_id=ticket_id,
+                target_status=target_status,
+                outcome_reason=masked_reason,
+            )
+            if updated == 1:
+                session.add(
+                    AuditLog(
+                        audit_id=f"aud_{uuid.uuid4().hex[:16]}",
+                        actor_type="system",
+                        actor_id=actor_id,
+                        action=f"after_sales_simulated_{target_status}",
+                        resource_type="after_sales_ticket",
+                        resource_id=ticket_id,
+                        trace_id=resolved_trace,
+                        detail={
+                            "ticket_id": ticket_id,
+                            "target_status": target_status,
+                            "outcome_reason": masked_reason,
+                        },
+                    )
+                )
+                return SimulatedSettlementResult(
+                    ok=True,
+                    error_code=None,
+                    summary=f"售后单 {ticket_id} 模拟处理已更新为 {target_status}。",
+                    ticket_id=ticket_id,
+                    status=target_status,
+                    outcome_reason=masked_reason,
+                    replayed=False,
+                )
+
+            existing = await repo.get_ticket_by_id(ticket_id=ticket_id)
+            if existing is None:
+                return SimulatedSettlementResult(
+                    ok=False,
+                    error_code="ticket_not_found",
+                    summary=f"未找到售后单 {ticket_id}。",
+                    ticket_id=ticket_id,
+                )
+            if existing.status == target_status:
+                return SimulatedSettlementResult(
+                    ok=True,
+                    error_code=None,
+                    summary=f"售后单 {ticket_id} 已处于 {target_status} 状态（幂等重放）。",
+                    ticket_id=ticket_id,
+                    status=existing.status,
+                    outcome_reason=existing.outcome_reason,
+                    replayed=True,
+                )
+            return SimulatedSettlementResult(
+                ok=False,
+                error_code="invalid_ticket_status",
+                summary=(
+                    f"售后单 {ticket_id} 当前状态为 {existing.status}，"
+                    "仅 processing 状态支持模拟结算更新。"
+                ),
+                ticket_id=ticket_id,
+                status=existing.status,
+                outcome_reason=existing.outcome_reason,
+            )
