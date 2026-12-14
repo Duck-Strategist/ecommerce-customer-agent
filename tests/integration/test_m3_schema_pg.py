@@ -39,8 +39,15 @@ ALEMBIC_INI = REPO_ROOT / "alembic.ini"
 
 
 def _alembic_config(migration_db_url: str) -> Config:
-    cfg = Config(str(ALEMBIC_INI))
-    cfg.set_main_option("sqlalchemy.url", migration_db_url)
+    # env.py loads fileConfig for a CLI ini, which disables existing app loggers
+    # for every subsequent test. Keep migration settings but let pytest own logging.
+    cli = Config(str(ALEMBIC_INI))
+    cfg = Config()
+    cfg.set_main_option(
+        "script_location", str(REPO_ROOT / cli.get_main_option("script_location", ""))
+    )
+    cfg.set_main_option("path_separator", "os")
+    cfg.set_main_option("sqlalchemy.url", migration_db_url.replace("%", "%%"))
     return cfg
 
 

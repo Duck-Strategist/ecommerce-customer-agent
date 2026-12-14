@@ -42,6 +42,7 @@ dmypy.json
 *.key
 
 # Logs & local runtime data
+/evals/private/
 logs/
 *.log
 *.sqlite3
