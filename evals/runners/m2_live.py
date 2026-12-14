@@ -73,9 +73,11 @@ from evals.runners.m2_cases import CASE_SCHEMA, Case, Evidence, Stock, evidence_
 from evals.runners.m2_metrics import assess_agent, assess_retrieval, summarize
 from evals.runners.m2_preflight import DATA, KB, _sensitive, digest, run_preflight
 
+HOLDOUT_THRESHOLDS = (0.35, 0.80)
 
-def calibration_cases() -> tuple[str, list[Evidence]]:
-    """Validate both splits locally but expose only the calibration split to model calls."""
+
+def calibration_cases(*, holdout: bool = False) -> tuple[str, list[Evidence]]:
+    """Validate both splits, keeping the independent split opt-in."""
     root = DATA.parent / "pr11"
     raw = (root / "retrieval.jsonl").read_bytes().replace(b"\r\n", b"\n")
     sha = digest(raw)
@@ -104,7 +106,25 @@ def calibration_cases() -> tuple[str, list[Evidence]]:
             raise ValueError("Invalid PR-11 annotation or split overlap")
         families.add(c.family_id)
         queries.add(c.query)
-    return sha, [c for c in cases if c.split == "dev"]
+    return sha, [c for c in cases if c.split == ("holdout" if holdout else "dev")]
+
+
+def holdout_cases() -> tuple[str, list[Case]]:
+    """Preserve the original 9 and 12 additional questions for both paired arms."""
+    sha, extra = calibration_cases(holdout=True)
+    original = [
+        CASE_SCHEMA.validate_json(line)
+        for name in ("rag", "catalog")
+        for line in (DATA / f"{name}.jsonl").read_bytes().splitlines()
+    ]
+    cases: list[Case] = [c for c in original if c.split == "holdout"] + list(extra)
+    if (
+        len({c.case_id for c in cases}) != 21
+        or len(cases) != 21
+        or sum(isinstance(c, Evidence) for c in cases) != 17
+    ):
+        raise ValueError("Invalid holdout inventory")
+    return sha, cases
 
 
 def dev_cases() -> list[Case]:
@@ -254,6 +274,7 @@ async def observe(
     usage: Usage,
     report: dict[str, Any],
     extra: list[Evidence],
+    agent_cases: list[Case],
 ) -> None:
     graph = build_order_lookup_graph(
         default_llm=llm,
@@ -265,7 +286,7 @@ async def observe(
         default_knowledge_retriever=retriever,
     )
     principal = Principal(user_id="USER-A", role="customer", scope="chat presales")
-    for case in [*extra, *dev_cases()]:
+    for case in [*extra, *agent_cases]:
         if isinstance(case, Stock) and case.scenario == "price_change":
             change = M2_PRICE_CHANGE_SCENARIO
             await apply_catalog_price_change(
@@ -306,11 +327,17 @@ async def observe(
         print(case.case_id, agent["outcome"], agent["passed"], flush=True)
 
 
-async def run_live(*, calibration: bool = False) -> dict[str, Any]:
+async def run_live(*, calibration: bool = False, holdout: bool = False) -> dict[str, Any]:
     check = run_preflight()
     if check.issues:
         raise ValueError("Failed data preflight")
+    if calibration and holdout:
+        raise ValueError("Development and holdout must be run separately")
     sha, extra = calibration_cases() if calibration else ("", [])
+    if holdout:
+        sha, cases = holdout_cases()
+    else:
+        cases = dev_cases()
     settings = audit_settings()
     engine = create_async_db_engine(settings)
     qdrant = create_qdrant_client(settings)
@@ -318,15 +345,12 @@ async def run_live(*, calibration: bool = False) -> dict[str, Any]:
     report: dict[str, Any] = {
         "started_utc": datetime.now(UTC).isoformat(),
         "knowledge_digest": check.knowledge_digest,
-        "split": "dev",
+        "split": "holdout" if holdout else "dev",
         "llm": settings.llm_main_model,
         "thinking": False,
         "rerank": settings.rerank_model,
-        "threshold": settings.rag_rerank_score_threshold,
-        "retrieval": [],
-        "agent": [],
         "usage": usage.totals,
-        **({"calibration_sha256": sha} if calibration else {}),
+        **({"calibration_sha256": sha} if sha else {}),
     }
     try:
         async with AsyncSession(engine, expire_on_commit=False) as seed:
@@ -356,12 +380,6 @@ async def run_live(*, calibration: bool = False) -> dict[str, Any]:
             rerank = create_rerank_provider(settings, http_client=client)
             print("Building", manager.collection_name, flush=True)
             report["index"] = await build_index(manager, embedding)
-            retriever = HybridKnowledgeRetriever(
-                collection_manager=manager,
-                embedding_provider=embedding,
-                rerank_provider=rerank,
-                rerank_score_threshold=settings.rag_rerank_score_threshold,
-            )
             llm = OpenAICompatibleLLMClient(
                 settings,
                 http_client=DefaultAsyncHttpxClient(
@@ -374,12 +392,29 @@ async def run_live(*, calibration: bool = False) -> dict[str, Any]:
                 async with AsyncSession(
                     engine.execution_options(isolation_level="AUTOCOMMIT"), expire_on_commit=False
                 ) as session:
-                    await observe(
-                        settings, session, llm, retriever, embedding, usage, report, extra
+                    arms = []
+                    thresholds = (
+                        HOLDOUT_THRESHOLDS if holdout else (settings.rag_rerank_score_threshold,)
                     )
+                    for threshold in thresholds:
+                        retriever = HybridKnowledgeRetriever(
+                            collection_manager=manager,
+                            embedding_provider=embedding,
+                            rerank_provider=rerank,
+                            rerank_score_threshold=threshold,
+                        )
+                        arm: dict[str, Any] = {"threshold": threshold, "retrieval": [], "agent": []}
+                        await observe(
+                            settings, session, llm, retriever, embedding, usage, arm, extra, cases
+                        )
+                        arm["summary"] = summarize(arm["retrieval"], arm["agent"])
+                        arms.append(arm)
             finally:
                 await llm.aclose()
-        report["summary"] = summarize(report["retrieval"], report["agent"])
+        if holdout:
+            report["arms"] = arms
+        else:
+            report.update(arms[0])
         return report
     finally:
         await engine.dispose()
@@ -392,7 +427,11 @@ def main() -> int:
         "--live", action="store_true", required=True, help="Authorize paid model calls"
     )
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--holdout", action="store_true", help="PR-11E paired evaluation at frozen thresholds"
+    )
+    modes.add_argument(
         "--calibration", action="store_true", help="Include PR-11 development retrieval probes"
     )
     args = parser.parse_args()
@@ -403,7 +442,7 @@ def main() -> int:
     configure_logging("ERROR")
     logging.disable(logging.WARNING)
     try:
-        report = asyncio.run(run_live(calibration=args.calibration))
+        report = asyncio.run(run_live(calibration=args.calibration, holdout=args.holdout))
     except Exception as exc:
         # No SDK repr, HTTP headers, prompts or database URLs in failure logs.
         import traceback
@@ -420,7 +459,8 @@ def main() -> int:
     with args.output.open("x", encoding="utf-8", newline="\n") as f:
         json.dump(report, f, ensure_ascii=False, indent=2, allow_nan=False)
         f.write("\n")
-    print(json.dumps(report["summary"], ensure_ascii=False))
+    summary = [arm["summary"] for arm in report["arms"]] if args.holdout else report["summary"]
+    print(json.dumps(summary, ensure_ascii=False))
     return 0
 
 

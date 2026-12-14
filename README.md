@@ -17,8 +17,8 @@ uv sync --locked
 # 2. 复制环境变量模板（.env 已被 .gitignore 忽略）
 cp .env.example .env
 
-# 3. 启动本地 PostgreSQL 16（自动初始化 ecommerce_agent_test 测试库与受限角色 eca_app）
-docker compose up -d postgres
+# 3. 启动本地 PostgreSQL 16 和 M2 所需的 Qdrant
+docker compose up -d postgres qdrant
 
 # 4. 安装 Git Hooks（可选，用于提交前自动检查）
 uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
@@ -48,6 +48,55 @@ uv run python -c "import asyncio, os; from ecommerce_customer_agent.config impor
 # 3. 导入幂等 M1 合成种子（顾客 A/B、3C 商品/SKU 与多明细订单；地址加密落库）
 uv run python data/seed/m1_seed.py
 ```
+
+### M2 本地联调与重建
+
+在独立开发库完成上述操作后，按需导入商品和物流合成种子。将 `SHIPMENT_TRACKING_ENABLED=true` 配在开发服务进程。演示评测专用的额外样本见 [M2 数据计划](docs/DATA_PLAN.md)。
+
+```bash
+uv run python data/seed/m2_catalog_seed.py
+uv run python data/seed/m2_shipment_seed.py
+uv run python -m scripts.knowledge.publish ingest-draft --kb-dir data/knowledge_base --dry-run
+```
+
+最后一条只预览切分结果。应用发布使用已审核的 Markdown、真实生效窗口和独立集合。重建时先在单独的管理进程指定一个未占用的 `QDRANT_COLLECTION_PREFIX`，保留原应用配置。以下代码在仓库根目录用 `uv run python` 执行，创建与当前向量空间绑定的新集合。
+
+```python
+import asyncio
+from ecommerce_customer_agent.config import Settings
+from ecommerce_customer_agent.rag.collection import (
+    QdrantCollectionManager,
+    VectorSpaceBinding,
+    create_qdrant_client,
+)
+
+
+async def create_index():
+    settings = Settings()
+    client = create_qdrant_client(settings)
+    try:
+        manager = QdrantCollectionManager(
+            client,
+            VectorSpaceBinding.from_settings(settings),
+            collection_prefix=settings.qdrant_collection_prefix,
+        )
+        print(await manager.create_collection())
+    finally:
+        await client.close()
+
+
+asyncio.run(create_index())
+```
+
+用相同前缀执行下列命令。先将大写占位符替换为已审核文件、文档编号、版本和未来的 UTC 秒数。正式写入会调用付费向量模型。旧版本切换可用 `--old-version`，有到期日时传 `--effective-to`。
+
+```bash
+uv run python -m scripts.knowledge.publish ingest-draft --file APPROVED_FILE
+uv run python -m scripts.knowledge.publish publish --document-id DOC_ID --version VERSION --switch-at UTC_SECOND
+uv run python -m scripts.knowledge.publish status
+```
+
+逐版本核对清单、有效期、分片和检索结果后，将新前缀和 `RAG_ENABLED=true` 应用于服务并重启。回退时恢复旧前缀与对应的模型配置。禁止将模拟发布的验收集合直接切给应用。离线回归不需要执行上述付费步骤。
 
 ---
 
@@ -142,5 +191,7 @@ uv run python evals/run_eval.py --suite all
 ---
 
 ## 5. 工程规范
+
+[PR-11E 验收报告](docs/M2_PR11_ACCEPTANCE.md)记录了功能冻结版本、两次数据库迁移往返、真实保留集和两道误拒答案例。执行 `uv run python -m evals.runners.m2_replay evals/reports/pr11/holdout.json` 可离线核对两个预选阈值。
 
 分支策略（GitHub Flow）与提交规范（Conventional Commits）参见 [CONTRIBUTING.md](./CONTRIBUTING.md)，开发红线参见 [AGENTS.md](./AGENTS.md)。

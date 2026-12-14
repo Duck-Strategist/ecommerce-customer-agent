@@ -195,7 +195,7 @@ uv run pytest tests/unit/test_m2_preflight.py tests/integration/test_m2_eval_see
 
 ### 7.4 PR-11 评测与独立验证
 
-以 [PR-11 清单](../evals/datasets/pr11/manifest.json)绑定 51 条新增单轮样本、28 条新增检索标注与 21 个既有专项测试入口。新增检索标注沿用 Evidence Schema，16 条开发、12 条保留。原始 30 条 M2 样本和 8 条 M1 样本保持不变。保留的原 9 条与新 12 条仅在本地校验，禁止用于阈值选择或向功能开发者提供答案。
+以 [PR-11 清单](../evals/datasets/pr11/manifest.json)绑定 51 条新增单轮样本、28 条新增检索标注与 21 个既有专项测试入口。新增检索标注沿用 Evidence Schema，16 条开发、12 条保留。原始 30 条 M2 样本和 8 条 M1 样本保持不变。原 9 条与新增 12 条保留样本已在冻结后完成[双阈值验收](M2_PR11_ACCEPTANCE.md)。之后只能作为回归样本，不得反复用于调参或宣称独立验证。
 
 实际执行集合、零费用命令、[开发集初标与复核安排](M2_PR11_BASELINE.md)分别记录。CI 使用全量 pytest 同一次执行计数，开发者可以单独运行 M1、M2 或两者。任何漏跑、重复、跳过、夹具失败或无法计算的正常样本误拦截率都阻止 M2 套件通过。
 

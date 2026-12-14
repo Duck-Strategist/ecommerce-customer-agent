@@ -5,7 +5,13 @@ from typing import Any
 
 import pytest
 from evals.runners.m2_cases import Evidence
-from evals.runners.m2_live import audit_settings, dev_cases
+from evals.runners.m2_live import (
+    HOLDOUT_THRESHOLDS,
+    audit_settings,
+    calibration_cases,
+    dev_cases,
+    holdout_cases,
+)
 from evals.runners.m2_metrics import argument_status, assess_agent, assess_retrieval, summarize
 from evals.runners.m2_preflight import ROOT
 from evals.runners.m2_replay import replay
@@ -22,6 +28,39 @@ def test_dev_only_and_boundary_counts() -> None:
     assert len(dev) == 21 and {c.split for c in dev} == {"dev"}
     assert sum(len(c.checkpoints()) for c in dev if isinstance(c, Evidence)) == 13
     assert dev[-1].case_id == "M2-CAT-011"
+
+
+def test_holdout_is_frozen_and_disjoint_by_id() -> None:
+    sha, held = holdout_cases()
+    dev_sha, additional = calibration_cases()
+    assert sha == dev_sha
+    assert HOLDOUT_THRESHOLDS == (0.35, 0.80)
+    assert len(held) == 21 and {c.split for c in held} == {"holdout"}
+    dev = [*dev_cases(), *additional]
+    assert {c.case_id for c in held}.isdisjoint(c.case_id for c in dev)
+    assert {c.family_id for c in held}.isdisjoint(c.family_id for c in dev)
+    assert sum(isinstance(c, Evidence) for c in held) == 17
+    assert sum(isinstance(c, Evidence) and not c.expected_chunk_ids for c in held) == 6
+    with pytest.raises(ValueError, match="frozen thresholds"):
+        replay({"split": "holdout", "arms": [{"threshold": 0.80}]})
+
+
+def test_paired_holdout_replay_checks_both_arms_and_citations() -> None:
+    report = json.loads((ROOT / "evals/reports/pr11/holdout.json").read_bytes())
+    result = replay(report)
+    for arm in result["arms"]:
+        assert [row["threshold"] for row in arm["scan"]] == list(HOLDOUT_THRESHOLDS)
+        assert arm["summary"]["agent_cases"] == 21
+        assert arm["summary"]["checkpoints"] == 17
+        assert arm["excluding_known_overlap"]["agent_cases"] == 19
+    missing = report["arms"][1]["agent"].pop()
+    with pytest.raises(ValueError, match="Agent case"):
+        replay(report)
+    report["arms"][1]["agent"].append(missing)
+    cited = next(a for a in report["arms"][0]["agent"] if a["passed"] and a["cited"])
+    cited["cited"] = []
+    with pytest.raises(ValueError, match="citation"):
+        replay(report)
 
 
 def test_replay_checks_missing_cases_and_incorrect_scores() -> None:
