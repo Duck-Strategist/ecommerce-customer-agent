@@ -56,6 +56,10 @@ _NON_CHECKPOINT_CONFIG_KEYS: frozenset[str] = frozenset(
         "address_intake",
         "address_prep_service",
         "address_exec_service",
+        "after_sales_submission_service",
+        "revalidate_executor",
+        "trace_id",
+        "review_scope",
     }
 )
 
