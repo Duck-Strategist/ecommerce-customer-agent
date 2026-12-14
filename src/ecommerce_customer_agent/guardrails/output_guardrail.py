@@ -849,7 +849,12 @@ def validate_and_finalize_knowledge_response(
             continue
 
         raw_idx = step.get("citation_index")
-        if not isinstance(raw_idx, int) or raw_idx < 1 or raw_idx > len(valid_evidence):
+        if (
+            isinstance(raw_idx, bool)
+            or not isinstance(raw_idx, int)
+            or raw_idx < 1
+            or raw_idx > len(valid_evidence)
+        ):
             flags.append("stale_or_invalid_citation_removed")
             continue
 

@@ -524,6 +524,11 @@ def build_order_lookup_graph(
             else:
                 matching = pending_rows
 
+            if len(matching) > 1:
+                active_matching = [row for row in matching if not row.is_expired]
+                if active_matching:
+                    matching = active_matching
+
             if not matching:
                 return {
                     "turn_guard_counter": hops,
@@ -546,6 +551,13 @@ def build_order_lookup_graph(
             # displayed THIS exact confirmation's masked summary.
             if last_summary_id != pending.confirmation_id:
                 if pending.is_expired:
+                    await exec_service.expire_pending_confirmation(
+                        principal=principal,
+                        conversation_id=conversation_id,
+                        confirmation_id=pending.confirmation_id,
+                        lease=lease,
+                        trace_id=trace_id,
+                    )
                     return {
                         "turn_guard_counter": hops,
                         "active_flow": None,
@@ -626,12 +638,14 @@ def build_order_lookup_graph(
             )
             explicit_order_id = _extract_order_id_from_text(turn_input)
             target_conf_id: str | None = None
+            active_pending = [row for row in pending_rows if not row.is_expired]
+            candidates_decl = active_pending if active_pending else pending_rows
             if explicit_order_id is not None:
-                matched_decl = [row for row in pending_rows if row.order_id == explicit_order_id]
+                matched_decl = [row for row in candidates_decl if row.order_id == explicit_order_id]
                 if len(matched_decl) == 1:
                     target_conf_id = matched_decl[0].confirmation_id
-            elif len(pending_rows) == 1:
-                target_conf_id = pending_rows[0].confirmation_id
+            elif len(candidates_decl) == 1:
+                target_conf_id = candidates_decl[0].confirmation_id
 
             decline_dto = await exec_service.decline_address_change_confirmation(
                 principal=principal,
@@ -714,7 +728,10 @@ def build_order_lookup_graph(
                         conversation_id=conversation_id,
                         action_type="address_change",
                     )
-                    if len(pending_rows) == 1 and pending_rows[0].order_id:
+                    active_pending = [row for row in pending_rows if not row.is_expired]
+                    if len(active_pending) == 1 and active_pending[0].order_id:
+                        prep_args = {"order_id": active_pending[0].order_id}
+                    elif not active_pending and len(pending_rows) == 1 and pending_rows[0].order_id:
                         prep_args = {"order_id": pending_rows[0].order_id}
                 if prep_args is None:
                     return {
