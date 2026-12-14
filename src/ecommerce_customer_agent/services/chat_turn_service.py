@@ -501,7 +501,7 @@ class ChatTurnService:
                             )
 
                 # M3 PR-06: After-sales submission recovery (and reserved cancel dispatch for PR-07)
-                if recovery_action is None:
+                if recovery_action is None and hasattr(session, "execute"):
                     as_consumed = await confirm_repo.get_by_consumed_turn(
                         user_id=principal.user_id,
                         conversation_id=conversation_id,
