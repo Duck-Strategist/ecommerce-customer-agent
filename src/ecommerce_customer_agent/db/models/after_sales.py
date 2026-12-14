@@ -138,7 +138,10 @@ class RiskAssessment(Base):
             "decision IN ('auto_approve', 'require_review', 'reject')",
             name="decision_valid",
         ),
-        CheckConstraint("refund_requests_30d >= 0", name="refund_requests_30d_non_negative"),
+        CheckConstraint(
+            "refund_requests_30d IS NULL OR refund_requests_30d >= 0",
+            name="refund_requests_30d_non_negative",
+        ),
         CheckConstraint("jsonb_typeof(hit_rules) = 'array'", name="hit_rules_is_array"),
         CheckConstraint(
             "(decision = 'reject' AND ticket_id IS NULL AND risk_level IS NULL) "
@@ -178,10 +181,9 @@ class RiskAssessment(Base):
         nullable=False,
         server_default=text("'[]'::jsonb"),
     )
-    refund_requests_30d: Mapped[int] = mapped_column(
+    refund_requests_30d: Mapped[int | None] = mapped_column(
         Integer,
-        nullable=False,
-        server_default=text("0"),
+        nullable=True,
     )
     risk_level: Mapped[str | None] = mapped_column(String(16), nullable=True)
     decision: Mapped[str] = mapped_column(String(32), nullable=False)

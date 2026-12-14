@@ -104,6 +104,20 @@ async def test_m3_catalog_columns_types_fks_and_indexes(
     ).one()
     assert refund_col == ("numeric", 12, 2)
 
+    # Check risk_assessments.refund_requests_30d is nullable with NO server default (SPEC §6.1)
+    r30d_col = (
+        await migration_db_session.execute(
+            text(
+                "SELECT is_nullable, column_default "
+                "FROM information_schema.columns "
+                "WHERE table_schema = 'public' "
+                "AND table_name = 'risk_assessments' "
+                "AND column_name = 'refund_requests_30d'"
+            )
+        )
+    ).one()
+    assert r30d_col == ("YES", None)
+
     # Check all timestamp columns in M3 tables are timestamptz
     ts_cols = (
         await migration_db_session.execute(
@@ -369,7 +383,7 @@ async def test_m3_migration_from_empty_database(
         ver = (
             await migration_db_session.execute(text("SELECT version_num FROM alembic_version"))
         ).scalar_one()
-        assert ver == "20261213_0008"
+        assert ver == "20261213_0009"
     finally:
         await migration_db_session.close()
         await _run_alembic("upgrade", test_migration_database_url, "head")
@@ -490,7 +504,7 @@ async def test_m3_after_sales_and_risk_assessment_constraints(
             )
             await app_db_session.commit()
 
-        # risk_assessments: multiple reject rows with NULL ticket_id and NULL risk_level allowed
+        # risk_assessments: reject rows allow NULL ticket_id, risk_level, and refund_requests_30d
         for i in (1, 2):
             app_db_session.add(
                 RiskAssessment(
@@ -501,12 +515,36 @@ async def test_m3_after_sales_and_risk_assessment_constraints(
                     action_id=f"act_rej_{i}",
                     policy_version="policy-v1",
                     hit_rules=[],
-                    refund_requests_30d=0,
                     risk_level=None,
                     decision="reject",
                 )
             )
         await app_db_session.commit()
+        rej_row = (
+            await app_db_session.execute(
+                select(RiskAssessment).where(RiskAssessment.assessment_id == "asm_rej_1")
+            )
+        ).scalar_one()
+        assert rej_row.refund_requests_30d is None
+
+        # risk_assessments: negative refund_requests_30d MUST still fail check constraint
+        app_db_session.add(
+            RiskAssessment(
+                assessment_id="asm_neg_r30d",
+                ticket_id=None,
+                user_id="USER-A",
+                order_item_id="ITEM-1002-2",
+                action_id="act_neg_r30d",
+                policy_version="policy-v1",
+                hit_rules=[],
+                refund_requests_30d=-1,
+                risk_level=None,
+                decision="reject",
+            )
+        )
+        with pytest.raises(IntegrityError):
+            await app_db_session.commit()
+        await app_db_session.rollback()
 
         # risk_assessments: reject with non-NULL ticket_id or risk_level MUST fail
         app_db_session.add(
