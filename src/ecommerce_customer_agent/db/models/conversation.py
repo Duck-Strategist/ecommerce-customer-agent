@@ -18,10 +18,7 @@ RISK_LEVELS = ("low", "high")
 
 
 class Conversation(Base):
-    """Customer conversation mapped 1:1 to a LangGraph checkpoint thread_id.
-
-    Note: ``active_pending_approval_id`` is deferred to M3 per SPEC §5.1 & M1_PLAN §1.1.
-    """
+    """Customer conversation mapped 1:1 to a LangGraph checkpoint thread_id."""
 
     __tablename__ = "conversations"
     __table_args__ = (
@@ -43,6 +40,15 @@ class Conversation(Base):
         String(32),
         nullable=False,
         server_default=text("'active'"),
+    )
+    active_pending_approval_id: Mapped[str | None] = mapped_column(
+        String(64),
+        ForeignKey(
+            "approval_requests.approval_id",
+            name="fk_conversations_active_pending_approval_id_approval_requests",
+            use_alter=True,
+        ),
+        nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

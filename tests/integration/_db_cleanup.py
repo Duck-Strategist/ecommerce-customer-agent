@@ -1,14 +1,21 @@
-"""Shared PostgreSQL test database cleanup helper for M1 integration tests."""
+"""Shared PostgreSQL test database cleanup helper for M1-M3 integration tests."""
 
 from __future__ import annotations
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-_M1_DATA_TABLES: tuple[str, ...] = (
+_ALL_DATA_TABLES: tuple[str, ...] = (
     "checkpoint_writes",
     "checkpoint_blobs",
     "checkpoints",
+    "handoff_tickets",
+    "approval_decisions",
+    "approval_requests",
+    "risk_assessments",
+    "after_sales_tickets",
+    "user_confirmations",
+    "shipments",
     "thread_execution_leases",
     "audit_logs",
     "messages",
@@ -22,7 +29,7 @@ _M1_DATA_TABLES: tuple[str, ...] = (
 
 
 async def cleanup_m1_test_tables(migration_session: AsyncSession) -> None:
-    """Safely truncate all existing M1 data tables without touching schema/migration tables."""
+    """Safely truncate all existing business/checkpoint data tables without touching schema."""
     existing = set(
         (
             await migration_session.execute(
@@ -30,13 +37,13 @@ async def cleanup_m1_test_tables(migration_session: AsyncSession) -> None:
                     "SELECT tablename FROM pg_tables "
                     "WHERE schemaname = 'public' AND tablename = ANY(:tables)"
                 ),
-                {"tables": list(_M1_DATA_TABLES)},
+                {"tables": list(_ALL_DATA_TABLES)},
             )
         )
         .scalars()
         .all()
     )
-    ordered = [table for table in _M1_DATA_TABLES if table in existing]
+    ordered = [table for table in _ALL_DATA_TABLES if table in existing]
     if not ordered:
         return
     table_list = ", ".join(ordered)
