@@ -103,6 +103,7 @@ class ProductDTO(BaseModel):
 
 
 _CAPACITY = re.compile(r"(?<!\d)(\d+)\s*([gt])b?(?![a-z])")
+_NETWORK_GEN = re.compile(r"(?<![a-z0-9])[345]g(?:手机|版|网络)?(?![a-z0-9])", re.IGNORECASE)
 _COLOR = re.compile(r"[黑白银灰红绿紫黄金粉橙棕青]|蓝(?!牙)")
 _BUNDLE = re.compile(r"不含线|含线|标准版|裸机|单机")
 
@@ -120,8 +121,11 @@ def _resolve_variant(product: ProductDTO, text: str, supplied_ids: set[str]) -> 
     """Require all stated variant attributes, even when an explicit SKU is present."""
     if re.search(r"不要|除了|不是|不想|以外", text):
         return None
-    # The product name may itself contain a color or network generation (e.g. 5G).
-    details = text.replace(product.name, "").replace("5G手机", "手机")
+    # The product name or customer query may contain a network generation (e.g. 5G) or color.
+    normalized_text = normalize_display_query(text)
+    normalized_name = normalize_display_query(product.name)
+    details = re.sub(re.escape(normalized_name), "", normalized_text, flags=re.IGNORECASE)
+    details = _NETWORK_GEN.sub(" ", details)
     requested = _variant_attributes(details)
     matches = [
         sku.sku_id
