@@ -107,6 +107,10 @@ class Settings(BaseSettings):
     risk_refund_30d_threshold: int = Field(default=3, ge=1)
     approval_ttl_seconds: int = Field(default=86400, ge=60, le=604800)
     default_review_scope: str = "demo-store"
+    # M3 PR-05 Approval recovery lease & attempts (SPEC §6.2)
+    approval_resume_lease_ttl_seconds: float = Field(default=60.0, gt=0.0)
+    approval_resume_renew_interval_seconds: float = Field(default=20.0, gt=0.0)
+    max_approval_resume_attempts: int = Field(default=5, ge=1)
     qdrant_url: str = "http://localhost:6333"
     qdrant_api_key: SecretStr | None = None
     qdrant_timeout: float = Field(default=10.0, gt=0.0)

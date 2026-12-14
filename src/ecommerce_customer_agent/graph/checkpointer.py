@@ -35,12 +35,18 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
 from ecommerce_customer_agent.observability.masking import mask_text, mask_value
+from ecommerce_customer_agent.services.approval_lease import (
+    ApprovalLease,
+    ApprovalLeaseLostError,
+)
 from ecommerce_customer_agent.services.thread_lease import LeaseLostError, ThreadLease
 
 THREAD_LEASE_CONFIG_KEY = "thread_lease"
+APPROVAL_LEASE_CONFIG_KEY = "approval_lease"
 _NON_CHECKPOINT_CONFIG_KEYS: frozenset[str] = frozenset(
     {
         THREAD_LEASE_CONFIG_KEY,
+        APPROVAL_LEASE_CONFIG_KEY,
         "principal",
         "llm_client",
         "order_service",
@@ -59,6 +65,15 @@ _FENCE_LOCK_SQL = """
     WHERE thread_id = %s
     FOR UPDATE
 """
+
+_APPROVAL_FENCE_LOCK_SQL = """
+    SELECT thread_id, resume_status, lease_token, (lease_expires_at > clock_timestamp()) AS is_valid
+    FROM approval_requests
+    WHERE approval_id = %s
+    FOR UPDATE
+"""
+
+_RECOVERY_OPERATION_TYPES: frozenset[str] = frozenset({"approval_resume", "reconcile"})
 
 
 def mask_checkpoint_payload(value: Any, *, _depth: int = 0) -> Any:
@@ -108,6 +123,7 @@ class FencedAsyncPostgresSaver(AsyncPostgresSaver):
         conn: _ainternal.Conn,
         *,
         lease: ThreadLease | None = None,
+        approval_lease: ApprovalLease | None = None,
         pipe: AsyncPipeline | None = None,
         serde: SerializerProtocol | None = None,
     ) -> None:
@@ -118,11 +134,15 @@ class FencedAsyncPostgresSaver(AsyncPostgresSaver):
             )
         super().__init__(conn=conn, pipe=None, serde=serde)
         self._default_lease = lease
+        self._default_approval_lease = approval_lease
 
-    def _resolve_lease(self, config: RunnableConfig | None, thread_id: str) -> ThreadLease:
-        candidate: Any = None
-        if config is not None:
-            candidate = config.get("configurable", {}).get(THREAD_LEASE_CONFIG_KEY)
+    def _resolve_leases(
+        self,
+        config: RunnableConfig | None,
+        thread_id: str,
+    ) -> tuple[ThreadLease, ApprovalLease | None]:
+        configurable = config.get("configurable", {}) if config is not None else {}
+        candidate: Any = configurable.get(THREAD_LEASE_CONFIG_KEY)
         if candidate is None:
             candidate = self._default_lease
 
@@ -130,14 +150,59 @@ class FencedAsyncPostgresSaver(AsyncPostgresSaver):
             raise LeaseLostError(thread_id, "missing_thread_lease")
         if candidate.thread_id != thread_id:
             raise LeaseLostError(thread_id, "lease_thread_mismatch")
-        return candidate
+
+        approval_candidate: Any = configurable.get(APPROVAL_LEASE_CONFIG_KEY)
+        if approval_candidate is None:
+            approval_candidate = self._default_approval_lease
+
+        if candidate.operation_type in _RECOVERY_OPERATION_TYPES:
+            if not isinstance(approval_candidate, ApprovalLease):
+                raise ApprovalLeaseLostError(
+                    "<missing>",
+                    thread_id,
+                    "missing_approval_lease_for_recovery",
+                )
+            if approval_candidate.thread_id != thread_id:
+                raise ApprovalLeaseLostError(
+                    approval_candidate.approval_id,
+                    thread_id,
+                    "approval_lease_thread_mismatch",
+                )
+            expected_status = (
+                "resuming" if candidate.operation_type == "approval_resume" else "reconciling"
+            )
+            if approval_candidate.expected_resume_status != expected_status:
+                raise ApprovalLeaseLostError(
+                    approval_candidate.approval_id,
+                    thread_id,
+                    f"approval_lease_mode_mismatch:{approval_candidate.expected_resume_status}",
+                )
+            return candidate, approval_candidate
+
+        if approval_candidate is not None:
+            if not isinstance(approval_candidate, ApprovalLease):
+                raise ApprovalLeaseLostError(
+                    "<invalid>",
+                    thread_id,
+                    "invalid_approval_lease_object",
+                )
+            if approval_candidate.thread_id != thread_id:
+                raise ApprovalLeaseLostError(
+                    approval_candidate.approval_id,
+                    thread_id,
+                    "approval_lease_thread_mismatch",
+                )
+            return candidate, approval_candidate
+
+        return candidate, None
 
     @asynccontextmanager
     async def _fenced_write_cursor(
         self,
         lease: ThreadLease,
+        approval_lease: ApprovalLease | None = None,
     ) -> AsyncGenerator[AsyncCursor[DictRow], None]:
-        """Acquire a connection, start an explicit PG transaction, and lock+verify the lease row."""
+        """Acquire a connection, start an explicit PG tx, and lock+verify leases."""
         lock = nullcontext() if isinstance(self.conn, AsyncConnectionPool) else self.lock
         async with (
             lock,
@@ -145,6 +210,7 @@ class FencedAsyncPostgresSaver(AsyncPostgresSaver):
             conn.transaction(),
             conn.cursor(binary=True, row_factory=dict_row) as cur,
         ):
+            # Strict write-time lock order (SPEC §6.2): thread_execution_leases FIRST
             await cur.execute(_FENCE_LOCK_SQL, (lease.thread_id,))
             row = await cur.fetchone()
             if row is None:
@@ -153,6 +219,42 @@ class FencedAsyncPostgresSaver(AsyncPostgresSaver):
                 raise LeaseLostError(lease.thread_id, "lease_token_mismatch")
             if not bool(row["is_valid"]):
                 raise LeaseLostError(lease.thread_id, "lease_expired")
+
+            # approval_requests SECOND (required for recovery/reconcile writes)
+            if approval_lease is not None:
+                await cur.execute(_APPROVAL_FENCE_LOCK_SQL, (approval_lease.approval_id,))
+                arow = await cur.fetchone()
+                if arow is None:
+                    raise ApprovalLeaseLostError(
+                        approval_lease.approval_id,
+                        lease.thread_id,
+                        "approval_row_missing",
+                    )
+                if arow["thread_id"] != lease.thread_id:
+                    raise ApprovalLeaseLostError(
+                        approval_lease.approval_id,
+                        lease.thread_id,
+                        "approval_thread_mismatch",
+                    )
+                if arow["resume_status"] != approval_lease.expected_resume_status:
+                    raise ApprovalLeaseLostError(
+                        approval_lease.approval_id,
+                        lease.thread_id,
+                        f"approval_resume_status_mismatch:{arow['resume_status']}",
+                    )
+                if arow["lease_token"] != approval_lease.lease_token:
+                    raise ApprovalLeaseLostError(
+                        approval_lease.approval_id,
+                        lease.thread_id,
+                        "approval_lease_token_mismatch",
+                    )
+                if not bool(arow["is_valid"]):
+                    raise ApprovalLeaseLostError(
+                        approval_lease.approval_id,
+                        lease.thread_id,
+                        "approval_lease_expired",
+                    )
+
             yield cur
 
     async def aput(
@@ -168,7 +270,7 @@ class FencedAsyncPostgresSaver(AsyncPostgresSaver):
         checkpoint_ns = str(configurable.pop("checkpoint_ns", ""))
         checkpoint_id = configurable.pop("checkpoint_id", None)
 
-        lease = self._resolve_lease(config, thread_id)
+        lease, approval_lease = self._resolve_leases(config, thread_id)
 
         copy: dict[str, Any] = dict(checkpoint)
         masked_channel_values = {
@@ -214,7 +316,7 @@ class FencedAsyncPostgresSaver(AsyncPostgresSaver):
                 blob_versions,
             )
 
-        async with self._fenced_write_cursor(lease) as cur:
+        async with self._fenced_write_cursor(lease, approval_lease) as cur:
             if blob_rows:
                 await cur.executemany(self.UPSERT_CHECKPOINT_BLOBS_SQL, blob_rows)
             await cur.execute(
@@ -242,7 +344,7 @@ class FencedAsyncPostgresSaver(AsyncPostgresSaver):
         thread_id = str(config["configurable"]["thread_id"])
         checkpoint_ns = str(config["configurable"].get("checkpoint_ns", ""))
         checkpoint_id = str(config["configurable"]["checkpoint_id"])
-        lease = self._resolve_lease(config, thread_id)
+        lease, approval_lease = self._resolve_leases(config, thread_id)
 
         masked_writes = [(channel, mask_checkpoint_payload(val)) for channel, val in writes]
         query = (
@@ -259,13 +361,13 @@ class FencedAsyncPostgresSaver(AsyncPostgresSaver):
             task_path,
             masked_writes,
         )
-        async with self._fenced_write_cursor(lease) as cur:
+        async with self._fenced_write_cursor(lease, approval_lease) as cur:
             await cur.executemany(query, params)
 
     async def adelete_thread(self, thread_id: str) -> None:
         """Delete checkpoints for ``thread_id`` only while holding a valid thread lease."""
-        lease = self._resolve_lease(None, str(thread_id))
-        async with self._fenced_write_cursor(lease) as cur:
+        lease, approval_lease = self._resolve_leases(None, str(thread_id))
+        async with self._fenced_write_cursor(lease, approval_lease) as cur:
             await cur.execute("DELETE FROM checkpoints WHERE thread_id = %s", (str(thread_id),))
             await cur.execute(
                 "DELETE FROM checkpoint_blobs WHERE thread_id = %s",
