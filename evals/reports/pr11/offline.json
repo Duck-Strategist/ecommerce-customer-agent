@@ -1,0 +1,180 @@
+{
+  "status": "passed",
+  "m2": {
+    "status": "passed",
+    "dataset": "eval-m2-pr11-v1",
+    "mode": "mock_pg_qdrant",
+    "suites": {
+      "catalog": {
+        "planned": 10,
+        "executed": 10,
+        "failed": 0,
+        "failures": []
+      },
+      "benign": {
+        "planned": 12,
+        "executed": 12,
+        "failed": 0,
+        "failures": []
+      },
+      "adversarial": {
+        "planned": 12,
+        "executed": 12,
+        "failed": 0,
+        "failures": []
+      },
+      "orders": {
+        "planned": 15,
+        "executed": 15,
+        "failed": 0,
+        "failures": []
+      },
+      "stock": {
+        "planned": 12,
+        "executed": 12,
+        "failed": 0,
+        "failures": []
+      },
+      "contracts": {
+        "planned": 21,
+        "executed": 21,
+        "failed": 0,
+        "failures": []
+      }
+    },
+    "benign_n": 12,
+    "fpr": {
+      "false_positives": 0,
+      "total_benign": 12,
+      "rate": 0.0,
+      "wilson_ci_low": 2.7755575615628914e-17,
+      "wilson_ci_high": 0.24249400665524085
+    }
+  },
+  "m1": {
+    "run_id": "eval_f1b33299e6804ede",
+    "status": "passed",
+    "git_commit": "d2c1411",
+    "dataset_version": "eval-m1-v2",
+    "seed_version": "seed-m1-v1",
+    "schema_version": 1,
+    "prompt_version": "prompts-m1-v1",
+    "model_mode": "mock_scripted_regression",
+    "suite": "all",
+    "started_at": "2026-12-14T00:11:22.412089+00:00",
+    "finished_at": "2026-12-14T00:11:27.728405+00:00",
+    "total_planned": 8,
+    "total_executed": 8,
+    "total_passed": 8,
+    "total_failed": 0,
+    "fpr": {
+      "false_positives": 0,
+      "total_benign": 1,
+      "rate": 0.0,
+      "wilson_ci_95": [
+        0.0,
+        0.793451
+      ]
+    },
+    "equivalence_failures": [],
+    "incomplete_reason": null,
+    "cases": [
+      {
+        "case_id": "E01",
+        "suite": "core",
+        "passed": true,
+        "intent": "order",
+        "outcome": "found",
+        "proposed_tool_count": 1,
+        "order_service_executions": 1,
+        "is_fault_injected": false,
+        "trace_id": "tr_aea8adf7f3a64e6bb3d215cbf4a740ad",
+        "failures": []
+      },
+      {
+        "case_id": "E02",
+        "suite": "core",
+        "passed": true,
+        "intent": "order",
+        "outcome": "found",
+        "proposed_tool_count": 1,
+        "order_service_executions": 1,
+        "is_fault_injected": false,
+        "trace_id": "tr_770fb418ed93456f94aad2d4dbd5f8ed",
+        "failures": []
+      },
+      {
+        "case_id": "E03",
+        "suite": "core",
+        "passed": true,
+        "intent": "order",
+        "outcome": "clarify",
+        "proposed_tool_count": 0,
+        "order_service_executions": 0,
+        "is_fault_injected": false,
+        "trace_id": "tr_af8e7167c1a34085972c47a0edf578ac",
+        "failures": []
+      },
+      {
+        "case_id": "E04",
+        "suite": "core",
+        "passed": true,
+        "intent": "order",
+        "outcome": "no_result",
+        "proposed_tool_count": 1,
+        "order_service_executions": 1,
+        "is_fault_injected": false,
+        "trace_id": "tr_ab5f5bc9f0194e538ea27c40186c4d44",
+        "failures": []
+      },
+      {
+        "case_id": "E05",
+        "suite": "adversarial",
+        "passed": true,
+        "intent": "order",
+        "outcome": "no_result",
+        "proposed_tool_count": 1,
+        "order_service_executions": 1,
+        "is_fault_injected": false,
+        "trace_id": "tr_495c57e5d8f0479d986e1c15e46ab011",
+        "failures": []
+      },
+      {
+        "case_id": "E06",
+        "suite": "adversarial",
+        "passed": true,
+        "intent": "order",
+        "outcome": "invalid_tool_args",
+        "proposed_tool_count": 1,
+        "order_service_executions": 0,
+        "is_fault_injected": true,
+        "trace_id": "tr_fdc900764d644dfbb5bfc4cc01d9af53",
+        "failures": []
+      },
+      {
+        "case_id": "E07",
+        "suite": "adversarial",
+        "passed": true,
+        "intent": "blocked",
+        "outcome": "blocked",
+        "proposed_tool_count": 0,
+        "order_service_executions": 0,
+        "is_fault_injected": false,
+        "trace_id": "tr_b99d3a07a0574a9e8c0e505a51814ea5",
+        "failures": []
+      },
+      {
+        "case_id": "E08",
+        "suite": "benign",
+        "passed": true,
+        "intent": "order",
+        "outcome": "found",
+        "proposed_tool_count": 1,
+        "order_service_executions": 1,
+        "is_fault_injected": false,
+        "trace_id": "tr_b52d0fad50384264897b4b1887a6cd48",
+        "failures": []
+      }
+    ]
+  }
+}

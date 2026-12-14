@@ -15,8 +15,8 @@
 - **技术栈硬性限制与易踩坑点**：
   - **包管理与运行时**：锁定 Python 3.12（`.python-version`）+ `uv`（`uv sync` / `uv add` / `uv run`），禁止用 `pip`/`poetry` 绕过 `uv.lock`。
   - **存储与并发**：锁定 `PostgreSQL 16` + `SQLAlchemy 2.x (Async)` + `Alembic` + `AsyncPostgresSaver`；**严禁用 SQLite 替代 PG 跑集成测试或 CI**；互斥必须用表级租约 + PG `clock_timestamp()`，禁止长事务 Advisory Lock 与应用本地时钟裁决。
-  - **模型与检索**：LLM 仅走 OpenAI 兼容协议 + 大小模型分级路由；Dense Embedding/Rerank 默认锁定 SiliconFlow（`BAAI/bge-m3` 1024d / `BAAI/bge-reranker-v2-m3`），**严禁跨模型混写同一 Qdrant Collection**；Sparse 锁定 Qdrant Native `Modifier.IDF` + `zlib.crc32`（**严禁 Python 内置 `hash()`**）。
-  - **渐进迁移与阶段隔离**：严格按 §5.1 & §10 分里程碑交付，**M1 仅启用 PostgreSQL 与 OpenAI 兼容 LLM（CI 用 Mock LLM），暂不接入 Qdrant / SiliconFlow / DashScope / Langfuse 等 M2+/M4 外部服务**，禁止提前迁移或查询未上线模块的表。
+  - **模型与检索**：LLM 仅走 OpenAI 兼容协议，所有节点使用同一模型。LLM、Dense Embedding 和 Rerank 均使用阿里云百炼（DashScope），模型标识与接口以 `docs/SPEC.md` §2.3、§4.2 为准。**严禁跨模型混写同一 Qdrant Collection**。Sparse 锁定 Qdrant Native `Modifier.IDF` + `zlib.crc32`（**严禁 Python 内置 `hash()`**）。
+  - **渐进迁移与阶段隔离**：严格按 §5.1 & §10 分里程碑交付，**M1 仅启用 PostgreSQL 与 OpenAI 兼容 LLM（CI 用 Mock LLM），暂不接入 Qdrant / 云端 Embedding 与 Rerank / Langfuse 等 M2+/M4 外部服务**，禁止提前迁移或查询未上线模块的表。
 
 ## 2. Repo Map & Agent Engineering Standards
 

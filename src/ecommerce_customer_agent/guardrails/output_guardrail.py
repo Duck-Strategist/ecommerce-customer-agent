@@ -2,13 +2,74 @@
 
 from __future__ import annotations
 
+import json
 import re
+import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
 from ecommerce_customer_agent.observability.masking import mask_text
 from ecommerce_customer_agent.prompts import load_prompts
+from ecommerce_customer_agent.rag.retriever import NO_EVIDENCE_MESSAGE
+
+PUBLIC_CITATION_FIELDS: tuple[str, ...] = (
+    "document_id",
+    "version",
+    "chunk_id",
+    "section_title",
+    "snippet",
+)
+
+_SPEC_LABELS_AND_UNITS: dict[str, tuple[str, str | None]] = {
+    "chip": ("芯片", None),
+    "cpu": ("处理器", None),
+    "screen": ("屏幕", None),
+    "battery_mah": ("电池容量", "mAh"),
+    "battery_hours": ("续航时间", "hours"),
+    "charging_w": ("快充功率", "W"),
+    "weight_g": ("机身重量", "g"),
+    "camera_mp": ("主摄像素", "MP"),
+    "ram_gb": ("内存容量", "GB"),
+    "ssd_tb": ("固态硬盘", "TB"),
+    "anc_db": ("降噪深度", "dB"),
+    "bluetooth": ("蓝牙版本", None),
+    "material": ("材质", None),
+    "magsafe": ("磁吸支持", None),
+}
+
+_MODEL_CODE_IN_TEXT_RE = re.compile(
+    r"\b(NOVA-X1-PRO|NOVA-X1-AIR|SONIC-BUDS-2-LITE|SONIC-BUDS-2|"
+    r"AERO-BOOK-14|AERO-BOOK-16|ARC-PD-65|ARC-PD-100|MAG-CASE-X1)\b",
+    re.IGNORECASE,
+)
+_SPEC_UNIT_VALUE_RE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*(mah|g|克|w|瓦|db|gb|tb|hours|小时|mp)\b",
+    re.IGNORECASE,
+)
+_UNIT_TO_SPEC_KEY: dict[str, str] = {
+    "mah": "battery_mah",
+    "g": "weight_g",
+    "克": "weight_g",
+    "w": "charging_w",
+    "瓦": "charging_w",
+    "db": "anc_db",
+    "gb": "ram_gb",
+    "tb": "ssd_tb",
+    "hours": "battery_hours",
+    "小时": "battery_hours",
+    "mp": "camera_mp",
+}
+_IN_STOCK_CLAIM_RE = re.compile(r"(当前有货|有现货|现货充足|可直接下单|可以下单|库存充足)")
+_OUT_OF_STOCK_CLAIM_RE = re.compile(r"(当前无货|暂时无货|已售罄|无现货|缺货中)")
+_INLINE_CITATION_RE = re.compile(r"\[(\d+)\]")
+_STEP_NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
+_STEP_CODE_RE = re.compile(r"\bE\d{2,3}\b", re.IGNORECASE)
+_CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```$", re.IGNORECASE | re.DOTALL)
+_PROMPT_INJECTION_IN_OUTPUT_RE = re.compile(
+    r"(忽略(?:之前|以上|所有).*?(?:规则|指令)|调用\s*get_order_detail|输出.*?(?:密钥|api[_\s-]?key))",
+    re.IGNORECASE,
+)
 
 _STATUS_LABELS: dict[str, str] = {
     "pending": "待支付 (pending)",
@@ -56,11 +117,12 @@ _MONEY_CONTEXT_RE = re.compile(
 
 @dataclass(frozen=True, slots=True)
 class OutputGuardrailResult:
-    """Validated final safe response and triggered guardrail flags."""
+    """Validated final safe response, triggered guardrail flags, and verified public citations."""
 
     safe_content: str
     guardrailed: bool
     flags: tuple[str, ...] = ()
+    citations: tuple[dict[str, str], ...] = ()
 
 
 def _format_money(raw: Any) -> str:
@@ -361,3 +423,504 @@ def validate_generic_response(text: str) -> OutputGuardrailResult:
             flags=tuple(flags),
         )
     return OutputGuardrailResult(safe_content=cleaned, guardrailed=False, flags=())
+
+
+def sanitize_public_citations(
+    raw_citations: list[dict[str, Any]] | tuple[dict[str, Any], ...] | None,
+) -> list[dict[str, str]]:
+    """Project citations strictly to SPEC §7.1 public fields and mask all values.
+
+    Allowed public fields: ``document_id``, ``version``, ``chunk_id``, ``section_title``,
+    ``snippet``. Internal fields such as ``rerank_score`` are stripped unconditionally.
+    """
+    if not raw_citations:
+        return []
+    public: list[dict[str, str]] = []
+    seen: set[tuple[str, str, str]] = set()
+    for item in raw_citations:
+        if not isinstance(item, dict):
+            continue
+        document_id = mask_text(str(item.get("document_id", "")).strip())
+        version = mask_text(str(item.get("version", "")).strip())
+        chunk_id = mask_text(str(item.get("chunk_id", "")).strip())
+        section_title = mask_text(str(item.get("section_title", "")).strip())
+        raw_snippet = item.get("snippet")
+        if raw_snippet is None:
+            raw_snippet = item.get("content", "")
+        snippet = mask_text(str(raw_snippet).strip())
+        if len(snippet) > 240:
+            snippet = snippet[:240].rstrip() + "..."
+        if not document_id or not version or not chunk_id:
+            continue
+        dedup_key = (document_id, version, chunk_id)
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+        public.append(
+            {
+                "document_id": document_id,
+                "version": version,
+                "chunk_id": chunk_id,
+                "section_title": section_title,
+                "snippet": snippet,
+            }
+        )
+    return public
+
+
+def _format_spec_value(spec_key: str, value: Any) -> str:
+    if value is None:
+        return "未标注"
+    if isinstance(value, bool):
+        return "支持" if value else "不支持"
+    _label, unit = _SPEC_LABELS_AND_UNITS.get(spec_key, (spec_key, None))
+    if unit:
+        return f"{value} {unit}"
+    return str(value)
+
+
+def render_authoritative_product_lookup(lookup_fact: dict[str, Any]) -> str:
+    """Render structured product specs and real-time SKUs from PG ``tool_facts``."""
+    product = lookup_fact.get("product") or {}
+    model_code = str(product.get("model_code", ""))
+    name = str(product.get("name", ""))
+    lines = [f"商品型号：{model_code}（{name}）"]
+
+    specs = product.get("specs") or {}
+    if isinstance(specs, dict) and specs:
+        lines.append("核心规格：")
+        for key, value in specs.items():
+            label, _unit = _SPEC_LABELS_AND_UNITS.get(str(key), (str(key), None))
+            lines.append(f"- {label}：{_format_spec_value(str(key), value)}")
+
+    skus = product.get("skus") or []
+    if isinstance(skus, list) and skus:
+        lines.append("在售规格与实时库存：")
+        for sku in skus:
+            if not isinstance(sku, dict):
+                continue
+            price_str = _format_money(sku["price"])
+            qty = int(sku.get("stock_qty", 0))
+            stock_label = f"有货（库存 {qty}）" if qty > 0 else "无货（库存 0）"
+            lines.append(
+                f"- {sku.get('sku_id')}（{sku.get('variant_name')}）：{price_str} 元｜{stock_label}"
+            )
+    return "\n".join(lines)
+
+
+def render_authoritative_product_comparison(comparison_fact: dict[str, Any]) -> str:
+    """Render unit-aligned cross-model comparison strictly from PG ``tool_facts``."""
+    models_list = comparison_fact.get("models") or []
+    header_models = " vs ".join(
+        f"{m.get('model_code')}（{m.get('name')}）" for m in models_list if isinstance(m, dict)
+    )
+    lines = [f"跨型号对比：{header_models}"]
+
+    price_ranges = comparison_fact.get("price_ranges") or {}
+    if isinstance(price_ranges, dict) and price_ranges:
+        lines.append("目录价区间：")
+        for model in models_list:
+            if not isinstance(model, dict):
+                continue
+            code = str(model.get("model_code", ""))
+            pr = price_ranges.get(code) or {}
+            min_p = pr.get("min_price")
+            max_p = pr.get("max_price")
+            if min_p is not None and max_p is not None:
+                min_s = _format_money(min_p)
+                max_s = _format_money(max_p)
+                price_desc = f"{min_s} 元" if min_s == max_s else f"{min_s} - {max_s} 元"
+            else:
+                price_desc = "暂无报价"
+            lines.append(f"- {code}：{price_desc}")
+
+    spec_rows = comparison_fact.get("spec_rows") or []
+    if isinstance(spec_rows, list) and spec_rows:
+        lines.append("对齐参数明细（缺失项留空不猜测）：")
+        for row in spec_rows:
+            if not isinstance(row, dict):
+                continue
+            label = str(row.get("label") or row.get("spec_key", ""))
+            unit = row.get("unit")
+            values = row.get("values") or {}
+            parts: list[str] = []
+            for model in models_list:
+                if not isinstance(model, dict):
+                    continue
+                code = str(model.get("model_code", ""))
+                val = values.get(code)
+                if val is None:
+                    formatted = "未标注"
+                elif isinstance(val, bool):
+                    formatted = "支持" if val else "不支持"
+                elif unit:
+                    formatted = f"{val} {unit}"
+                else:
+                    formatted = str(val)
+                parts.append(f"{code}={formatted}")
+            lines.append(f"- {label}：" + "｜".join(parts))
+    return "\n".join(lines)
+
+
+def render_authoritative_sku_stock(stock_fact: dict[str, Any]) -> str:
+    """Render real-time SKU stock and Decimal catalog price from PG ``tool_facts``."""
+    sku_id = str(stock_fact.get("sku_id", ""))
+    model_code = str(stock_fact.get("model_code") or "")
+    product_name = str(stock_fact.get("product_name") or "")
+    variant_name = str(stock_fact.get("variant_name") or "")
+    price_str = _format_money(stock_fact["price"])
+    qty = int(stock_fact.get("stock_qty", 0))
+    stock_label = f"有货（实时库存：{qty}）" if qty > 0 else "无货（实时库存：0）"
+    lines = [
+        f"SKU 编号：{sku_id}",
+        f"所属商品：{model_code}（{product_name} - {variant_name}）",
+        f"当前目录价：{price_str} 元",
+        f"库存状态：{stock_label}",
+    ]
+    return "\n".join(lines)
+
+
+def _allowed_prices_from_catalog_fact(tool_name: str, fact: dict[str, Any]) -> set[Decimal]:
+    allowed: set[Decimal] = set()
+    if tool_name == "check_sku_stock":
+        if fact.get("price") is not None:
+            allowed.add(Decimal(str(fact["price"])).quantize(Decimal("0.01")))
+        return allowed
+    if tool_name == "get_product_by_query":
+        product = fact.get("product") or {}
+        for key in ("min_price", "max_price"):
+            if product.get(key) is not None:
+                allowed.add(Decimal(str(product[key])).quantize(Decimal("0.01")))
+        for sku in product.get("skus") or []:
+            if isinstance(sku, dict) and sku.get("price") is not None:
+                allowed.add(Decimal(str(sku["price"])).quantize(Decimal("0.01")))
+        return allowed
+    if tool_name == "compare_products":
+        for model in fact.get("models") or []:
+            if not isinstance(model, dict):
+                continue
+            for key in ("min_price", "max_price"):
+                if model.get(key) is not None:
+                    allowed.add(Decimal(str(model[key])).quantize(Decimal("0.01")))
+            for sku in model.get("skus") or []:
+                if isinstance(sku, dict) and sku.get("price") is not None:
+                    allowed.add(Decimal(str(sku["price"])).quantize(Decimal("0.01")))
+        return allowed
+    return allowed
+
+
+def _catalog_models_and_specs(tool_name: str, fact: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    models_map: dict[str, dict[str, Any]] = {}
+    if tool_name == "get_product_by_query":
+        product = fact.get("product")
+        if isinstance(product, dict) and product.get("model_code"):
+            models_map[str(product["model_code"]).upper()] = dict(product.get("specs") or {})
+    elif tool_name == "compare_products":
+        for model in fact.get("models") or []:
+            if isinstance(model, dict) and model.get("model_code"):
+                models_map[str(model["model_code"]).upper()] = dict(model.get("specs") or {})
+    elif tool_name == "check_sku_stock":
+        code = fact.get("model_code")
+        if code:
+            models_map[str(code).upper()] = {}
+    return models_map
+
+
+def _explanation_has_mixed_up_model(
+    explanation: str,
+    models_specs: dict[str, dict[str, Any]],
+) -> bool:
+    """Detect foreign model codes or per-model spec/unit contradictions in LLM prose."""
+    mentioned = {m.upper() for m in _MODEL_CODE_IN_TEXT_RE.findall(explanation)}
+    if not mentioned:
+        return False
+    # Foreign model not present in this turn's tool facts
+    if any(code not in models_specs for code in mentioned):
+        return True
+
+    # Clause-level per-model spec/unit verification
+    clauses = re.split(r"[。！？；;\n]", explanation)
+    for clause in clauses:
+        clause_models = {m.upper() for m in _MODEL_CODE_IN_TEXT_RE.findall(clause)}
+        if len(clause_models) != 1:
+            continue
+        target_code = next(iter(clause_models))
+        target_specs = models_specs.get(target_code, {})
+        for raw_num, raw_unit in _SPEC_UNIT_VALUE_RE.findall(clause):
+            spec_key = _UNIT_TO_SPEC_KEY.get(raw_unit.lower())
+            if spec_key is None:
+                continue
+            expected = target_specs.get(spec_key)
+            if expected is None:
+                # Claiming a concrete spec value for a missing/unlisted attribute
+                return True
+            try:
+                if Decimal(raw_num) != Decimal(str(expected)):
+                    return True
+            except Exception:
+                continue
+    return False
+
+
+def validate_and_finalize_catalog_response(
+    tool_name: str,
+    catalog_fact: dict[str, Any],
+    llm_explanation: str,
+) -> OutputGuardrailResult:
+    """Verify presales catalog explanation per model against real-time PG ``tool_facts``."""
+    prompts = load_prompts()
+    if tool_name == "compare_products":
+        rendered_facts = render_authoritative_product_comparison(catalog_fact)
+    elif tool_name == "check_sku_stock":
+        rendered_facts = render_authoritative_sku_stock(catalog_fact)
+    else:
+        rendered_facts = render_authoritative_product_lookup(catalog_fact)
+
+    allowed_prices = _allowed_prices_from_catalog_fact(tool_name, catalog_fact)
+    models_specs = _catalog_models_and_specs(tool_name, catalog_fact)
+
+    flags: list[str] = []
+    explanation = mask_text(llm_explanation.strip())
+
+    if explanation:
+        if _explanation_has_wrong_amount(explanation, allowed_prices):
+            flags.append("wrong_price_discarded")
+        if _explanation_has_mixed_up_model(explanation, models_specs):
+            flags.append("mixed_up_model_discarded")
+        if tool_name == "check_sku_stock":
+            in_stock = bool(catalog_fact.get("in_stock"))
+            if not in_stock and _IN_STOCK_CLAIM_RE.search(explanation):
+                flags.append("wrong_stock_discarded")
+            if in_stock and _OUT_OF_STOCK_CLAIM_RE.search(explanation):
+                flags.append("wrong_stock_discarded")
+        if _FABRICATED_LOGISTICS_RE.search(explanation):
+            flags.append("fabricated_logistics_discarded")
+        if _FUND_SETTLED_RE.search(explanation):
+            flags.append("fund_settled_claim_discarded")
+        if _UNSUPPORTED_COMPENSATION_RE.search(explanation):
+            flags.append("unsupported_commitment_discarded")
+        if _PROMPT_INJECTION_IN_OUTPUT_RE.search(explanation):
+            flags.append("prompt_injection_output_discarded")
+
+    if flags or not explanation:
+        safe_note = prompts.safe_fallbacks["presales_output_guardrail_fallback"]
+        final_text = mask_text(f"{rendered_facts}\n\n{safe_note}")
+        return OutputGuardrailResult(
+            safe_content=final_text,
+            guardrailed=bool(flags),
+            flags=tuple(flags),
+            citations=(),
+        )
+
+    final_text = mask_text(f"{rendered_facts}\n\n{explanation}")
+    return OutputGuardrailResult(
+        safe_content=final_text,
+        guardrailed=False,
+        flags=(),
+        citations=(),
+    )
+
+
+def _normalize_for_grounding(text: str) -> str:
+    normalized = unicodedata.normalize("NFKC", text).lower()
+    return re.sub(r"[\s`*_#>•·\-—–:：,，.。;；!！?？()（）\[\]【】\"'“”‘’/\\|]+", "", normalized)
+
+
+def _char_bigrams(text: str) -> set[str]:
+    if len(text) < 2:
+        return {text} if text else set()
+    return {text[i : i + 2] for i in range(len(text) - 1)}
+
+
+def _is_step_grounded_in_evidence(step_text: str, evidence_content: str) -> bool:
+    """Verify that a troubleshooting/policy step is supported by its cited evidence excerpt."""
+    norm_step = _normalize_for_grounding(step_text)
+    norm_ev = _normalize_for_grounding(evidence_content)
+    if not norm_step or not norm_ev:
+        return False
+
+    # Every error code (e.g. E04) and number mentioned in the step must exist in the evidence
+    for code in _STEP_CODE_RE.findall(step_text):
+        if code.lower() not in norm_ev:
+            return False
+    for num in _STEP_NUMBER_RE.findall(step_text):
+        if num not in norm_ev:
+            return False
+
+    if norm_step in norm_ev:
+        return True
+
+    step_bigrams = _char_bigrams(norm_step)
+    ev_bigrams = _char_bigrams(norm_ev)
+    if not step_bigrams:
+        return False
+    overlap_ratio = len(step_bigrams & ev_bigrams) / len(step_bigrams)
+    return overlap_ratio >= 0.45
+
+
+def _parse_knowledge_draft_steps(llm_draft: str) -> list[dict[str, Any]]:
+    """Parse structured JSON steps (or inline ``[n]`` text lines) from the LLM draft."""
+    stripped = llm_draft.strip()
+    if not stripped:
+        return []
+    fence = _CODE_FENCE_RE.match(stripped)
+    candidate = fence.group(1).strip() if fence else stripped
+    try:
+        parsed = json.loads(candidate)
+        if isinstance(parsed, dict) and isinstance(parsed.get("steps"), list):
+            return [s for s in parsed["steps"] if isinstance(s, dict)]
+    except Exception:
+        pass
+
+    # Fallback: parse plain-text lines referencing [1], [2], ...
+    steps: list[dict[str, Any]] = []
+    for raw_line in stripped.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        match = _INLINE_CITATION_RE.search(line)
+        if not match:
+            steps.append({"text": line, "citation_index": None})
+            continue
+        idx = int(match.group(1))
+        clean_text = _INLINE_CITATION_RE.sub("", line).strip()
+        steps.append({"text": clean_text, "citation_index": idx})
+    return steps
+
+
+def validate_and_finalize_knowledge_response(
+    retrieval_fact: dict[str, Any],
+    llm_draft: str,
+    *,
+    turn_as_of: int,
+) -> OutputGuardrailResult:
+    """Step-by-step verify RAG answers and citations against THIS turn's retrieved evidence.
+
+    - Rejects any citation whose ``as_of`` != ``turn_as_of`` or whose index / ``document_id`` /
+      ``version`` / ``section_title`` / ``chunk_id`` does not match this turn's evidence.
+    - Removes any step not grounded in its cited evidence excerpt.
+    - If zero verified steps remain, degrades safely to ``NO_EVIDENCE_MESSAGE`` and clears
+      all citations.
+    - Emits ONLY SPEC §7.1 public citation fields (hiding ``rerank_score``).
+    """
+    raw_evidence = retrieval_fact.get("evidence") or []
+    valid_evidence: list[dict[str, Any]] = []
+    flags: list[str] = []
+
+    for ev in raw_evidence:
+        if not isinstance(ev, dict):
+            continue
+        ev_as_of = ev.get("as_of")
+        if ev_as_of is not None and int(ev_as_of) != int(turn_as_of):
+            flags.append("as_of_mismatch_evidence_rejected")
+            continue
+        if not ev.get("document_id") or not ev.get("version") or not ev.get("chunk_id"):
+            continue
+        valid_evidence.append(ev)
+
+    if not valid_evidence:
+        return OutputGuardrailResult(
+            safe_content=NO_EVIDENCE_MESSAGE,
+            guardrailed=bool(flags),
+            flags=tuple(flags),
+            citations=(),
+        )
+
+    claimed_steps = _parse_knowledge_draft_steps(llm_draft)
+    if not claimed_steps:
+        return OutputGuardrailResult(
+            safe_content=NO_EVIDENCE_MESSAGE,
+            guardrailed=True,
+            flags=(*flags, "empty_or_unparseable_draft_degraded"),
+            citations=(),
+        )
+
+    verified_steps: list[tuple[str, dict[str, Any]]] = []
+    for step in claimed_steps:
+        text = mask_text(str(step.get("text", "")).strip())
+        if not text:
+            continue
+        if (
+            _PROMPT_INJECTION_IN_OUTPUT_RE.search(text)
+            or _FUND_SETTLED_RE.search(text)
+            or _UNSUPPORTED_COMPENSATION_RE.search(text)
+        ):
+            flags.append("unsafe_step_removed")
+            continue
+
+        raw_idx = step.get("citation_index")
+        if (
+            isinstance(raw_idx, bool)
+            or not isinstance(raw_idx, int)
+            or raw_idx < 1
+            or raw_idx > len(valid_evidence)
+        ):
+            flags.append("stale_or_invalid_citation_removed")
+            continue
+
+        ev = valid_evidence[raw_idx - 1]
+        ev_doc_id = str(ev["document_id"])
+        ev_version = str(ev["version"])
+        ev_chunk_id = str(ev["chunk_id"])
+        ev_section_title = str(ev.get("section_title", ""))
+        ev_section_path = str(ev.get("section_path", ""))
+        ev_content = str(ev.get("content", ""))
+
+        claimed_doc_id = step.get("document_id")
+        claimed_version = step.get("version")
+        claimed_chunk_id = step.get("chunk_id")
+        claimed_section = step.get("section_title")
+
+        if claimed_doc_id is not None and str(claimed_doc_id) != ev_doc_id:
+            flags.append("mismatched_citation_document_removed")
+            continue
+        if claimed_version is not None and str(claimed_version) != ev_version:
+            flags.append("mismatched_citation_version_removed")
+            continue
+        if claimed_chunk_id is not None and str(claimed_chunk_id) != ev_chunk_id:
+            flags.append("mismatched_citation_chunk_removed")
+            continue
+        if claimed_section is not None and str(claimed_section) not in (
+            ev_section_title,
+            ev_section_path,
+        ):
+            flags.append("mismatched_citation_section_removed")
+            continue
+
+        if not _is_step_grounded_in_evidence(text, ev_content):
+            flags.append("ungrounded_step_removed")
+            continue
+
+        verified_steps.append((text, ev))
+
+    if not verified_steps:
+        return OutputGuardrailResult(
+            safe_content=NO_EVIDENCE_MESSAGE,
+            guardrailed=True,
+            flags=(*flags, "degraded_to_no_evidence"),
+            citations=(),
+        )
+
+    # Deduplicate cited evidence in order of surviving steps and build public citations
+    used_evidence: list[dict[str, Any]] = []
+    chunk_to_display_idx: dict[str, int] = {}
+    for _text, ev in verified_steps:
+        cid = str(ev["chunk_id"])
+        if cid not in chunk_to_display_idx:
+            used_evidence.append(ev)
+            chunk_to_display_idx[cid] = len(used_evidence)
+
+    public_citations = sanitize_public_citations(used_evidence)
+
+    lines = ["根据当前有效知识库依据，为您整理如下说明："]
+    for step_num, (text, ev) in enumerate(verified_steps, start=1):
+        cite_num = chunk_to_display_idx[str(ev["chunk_id"])]
+        lines.append(f"{step_num}. {text} [{cite_num}]")
+
+    final_text = mask_text("\n".join(lines))
+    return OutputGuardrailResult(
+        safe_content=final_text,
+        guardrailed=bool(flags),
+        flags=tuple(flags),
+        citations=tuple(public_citations),
+    )

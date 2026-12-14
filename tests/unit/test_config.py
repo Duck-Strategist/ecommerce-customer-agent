@@ -62,17 +62,17 @@ def test_settings_rag_defaults_and_secret_redaction() -> None:
     settings = Settings(
         _env_file=None,  # type: ignore[call-arg]
         qdrant_api_key=SecretStr("qdrant_secret_token_999"),
-        siliconflow_api_key=SecretStr("sk-siliconflow-secret-999"),
+        llm_api_key=SecretStr("sk-dashscope-secret-999"),
     )
     assert settings.rag_enabled is False
-    assert settings.embedding_provider == "siliconflow"
-    assert settings.embedding_model == "BAAI/bge-m3"
+    assert settings.embedding_provider == "dashscope"
+    assert settings.embedding_model == "qwen3.7-text-embedding-flash"
     assert settings.embedding_vector_dim == 1024
-    assert settings.rerank_provider == "siliconflow"
-    assert settings.rerank_model == "BAAI/bge-reranker-v2-m3"
+    assert settings.rerank_provider == "dashscope"
+    assert settings.rerank_model == "qwen3.7-text-rerank"
     assert settings.sparse_encoder_version == "zh-3c-crc32-v1"
     assert "qdrant_secret_token_999" not in repr(settings)
-    assert "sk-siliconflow-secret-999" not in repr(settings)
+    assert "sk-dashscope-secret-999" not in repr(settings)
 
 
 def test_settings_rejects_invalid_qdrant_collection_prefix() -> None:

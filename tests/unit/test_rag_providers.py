@@ -1,4 +1,4 @@
-"""Unit tests for SiliconFlow dense embedding and rerank provider adapters."""
+"""Unit tests for DashScope dense embedding and rerank provider adapters."""
 
 from __future__ import annotations
 
@@ -10,16 +10,16 @@ import pytest
 from pydantic import SecretStr
 
 from ecommerce_customer_agent.rag.providers import (
+    DashScopeDenseEmbeddingProvider,
+    DashScopeRerankProvider,
     RAGProviderError,
     RAGProviderHTTPError,
     RAGProviderResponseError,
     RAGProviderTimeoutError,
     RerankResult,
-    SiliconFlowDenseEmbeddingProvider,
-    SiliconFlowRerankProvider,
 )
 
-_SENSITIVE_API_KEY = "sk-siliconflow-unit-test-secret-998877"
+_SENSITIVE_API_KEY = "sk-dashscope-unit-test-secret-998877"
 _SENSITIVE_CUSTOM_KEY = "CUSTOM_SF_KEY_ALPHA_776655"
 _SENSITIVE_PHONE = "13812345678"
 _SENSITIVE_ADDRESS = "北京市朝阳区建国路88号院3号楼1201室"
@@ -27,7 +27,7 @@ _SENSITIVE_ADDRESS = "北京市朝阳区建国路88号院3号楼1201室"
 
 def _make_mock_client(handler: Any) -> httpx.AsyncClient:
     return httpx.AsyncClient(
-        base_url="https://api.siliconflow.cn/v1",
+        base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
         transport=httpx.MockTransport(handler),
     )
 
@@ -52,15 +52,15 @@ async def test_embedding_provider_maps_out_of_order_indices_and_validates_dim() 
         )
 
     async with _make_mock_client(handler) as client:
-        provider = SiliconFlowDenseEmbeddingProvider(
+        provider = DashScopeDenseEmbeddingProvider(
             api_key=SecretStr(_SENSITIVE_API_KEY),
             http_client=client,
         )
         vectors = await provider.embed_texts(["first", "second"])
 
-    assert captured["url"] == "https://api.siliconflow.cn/v1/embeddings"
+    assert captured["url"] == "https://dashscope.aliyuncs.com/compatible-mode/v1/embeddings"
     assert captured["auth"] == f"Bearer {_SENSITIVE_API_KEY}"
-    assert captured["body"]["model"] == "BAAI/bge-m3"
+    assert captured["body"]["model"] == "qwen3.7-text-embedding-flash"
     assert vectors == [vec0, vec1]
     assert _SENSITIVE_API_KEY not in repr(provider)
 
@@ -74,7 +74,7 @@ async def test_embedding_provider_empty_input_skips_http_call() -> None:
         return httpx.Response(200, json={"data": []})
 
     async with _make_mock_client(handler) as client:
-        provider = SiliconFlowDenseEmbeddingProvider(api_key="k", http_client=client)
+        provider = DashScopeDenseEmbeddingProvider(api_key="k", http_client=client)
         assert await provider.embed_texts([]) == []
 
     assert called is False
@@ -102,7 +102,7 @@ async def test_embedding_provider_rejects_invalid_schema_or_dim(payload: dict[st
         return httpx.Response(200, json=payload)
 
     async with _make_mock_client(handler) as client:
-        provider = SiliconFlowDenseEmbeddingProvider(api_key="k", http_client=client)
+        provider = DashScopeDenseEmbeddingProvider(api_key="k", http_client=client)
         with pytest.raises(RAGProviderResponseError):
             await provider.embed_texts(inputs)
 
@@ -120,7 +120,7 @@ async def test_embedding_provider_rejects_non_finite_values(raw_token: str) -> N
         )
 
     async with _make_mock_client(handler) as client:
-        provider = SiliconFlowDenseEmbeddingProvider(api_key="k", http_client=client)
+        provider = DashScopeDenseEmbeddingProvider(api_key="k", http_client=client)
         with pytest.raises(RAGProviderResponseError, match="Non-finite"):
             await provider.embed_texts(["hello"])
 
@@ -136,7 +136,7 @@ async def test_embedding_provider_masks_sensitive_markers_on_http_error() -> Non
         )
 
     async with _make_mock_client(handler) as client:
-        provider = SiliconFlowDenseEmbeddingProvider(
+        provider = DashScopeDenseEmbeddingProvider(
             api_key=SecretStr(_SENSITIVE_CUSTOM_KEY),
             http_client=client,
         )
@@ -158,7 +158,7 @@ async def test_embedding_provider_masks_sensitive_markers_on_timeout() -> None:
         )
 
     async with _make_mock_client(handler) as client:
-        provider = SiliconFlowDenseEmbeddingProvider(
+        provider = DashScopeDenseEmbeddingProvider(
             api_key=SecretStr(_SENSITIVE_API_KEY),
             http_client=client,
         )
@@ -174,7 +174,7 @@ async def test_embedding_provider_masks_sensitive_markers_on_timeout() -> None:
 async def test_rerank_provider_sorts_and_maps_original_indices() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content.decode("utf-8"))
-        assert body["model"] == "BAAI/bge-reranker-v2-m3"
+        assert body["model"] == "qwen3.7-text-rerank"
         assert body["top_n"] == 2
         return httpx.Response(
             200,
@@ -187,7 +187,7 @@ async def test_rerank_provider_sorts_and_maps_original_indices() -> None:
         )
 
     async with _make_mock_client(handler) as client:
-        provider = SiliconFlowRerankProvider(
+        provider = DashScopeRerankProvider(
             api_key=SecretStr(_SENSITIVE_API_KEY),
             http_client=client,
         )
@@ -209,7 +209,7 @@ async def test_rerank_provider_empty_documents_skips_http_call() -> None:
         return httpx.Response(200, json={"results": []})
 
     async with _make_mock_client(handler) as client:
-        provider = SiliconFlowRerankProvider(api_key="k", http_client=client)
+        provider = DashScopeRerankProvider(api_key="k", http_client=client)
         assert await provider.rerank("query", []) == []
 
     assert called is False
@@ -239,7 +239,7 @@ async def test_rerank_provider_rejects_invalid_or_duplicate_indices(
         return httpx.Response(200, json=payload)
 
     async with _make_mock_client(handler) as client:
-        provider = SiliconFlowRerankProvider(api_key="k", http_client=client)
+        provider = DashScopeRerankProvider(api_key="k", http_client=client)
         with pytest.raises(RAGProviderResponseError):
             await provider.rerank("query", ["d0", "d1", "d2"], top_n=2)
 
@@ -256,7 +256,7 @@ async def test_rerank_provider_rejects_non_finite_scores(raw_score: str) -> None
         )
 
     async with _make_mock_client(handler) as client:
-        provider = SiliconFlowRerankProvider(api_key="k", http_client=client)
+        provider = DashScopeRerankProvider(api_key="k", http_client=client)
         with pytest.raises(RAGProviderResponseError, match="Non-finite"):
             await provider.rerank("query", ["d0"])
 
@@ -268,7 +268,7 @@ async def test_rerank_provider_masks_sensitive_markers_on_network_error() -> Non
         )
 
     async with _make_mock_client(handler) as client:
-        provider = SiliconFlowRerankProvider(
+        provider = DashScopeRerankProvider(
             api_key=SecretStr(_SENSITIVE_CUSTOM_KEY),
             http_client=client,
         )
@@ -301,12 +301,12 @@ async def test_owned_client_preserves_v1_path_for_embeddings_and_rerank(
 
     monkeypatch.setattr(httpx, "AsyncClient", _patched_async_client)
 
-    embed_provider = SiliconFlowDenseEmbeddingProvider(
-        base_url="https://api.siliconflow.cn/v1",
+    embed_provider = DashScopeDenseEmbeddingProvider(
+        base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
         api_key=SecretStr(_SENSITIVE_API_KEY),
     )
-    rerank_provider = SiliconFlowRerankProvider(
-        base_url="https://api.siliconflow.cn/v1/",
+    rerank_provider = DashScopeRerankProvider(
+        base_url="https://dashscope.aliyuncs.com/compatible-mode/v1/",
         api_key=SecretStr(_SENSITIVE_API_KEY),
     )
     try:
@@ -319,6 +319,6 @@ async def test_owned_client_preserves_v1_path_for_embeddings_and_rerank(
     assert len(vectors) == 1
     assert reranked == [RerankResult(index=0, score=0.9)]
     assert captured_urls == [
-        "https://api.siliconflow.cn/v1/embeddings",
-        "https://api.siliconflow.cn/v1/rerank",
+        "https://dashscope.aliyuncs.com/compatible-mode/v1/embeddings",
+        "https://dashscope.aliyuncs.com/compatible-api/v1/reranks",
     ]

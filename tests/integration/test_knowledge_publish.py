@@ -38,15 +38,15 @@ MANIFEST_PATH = Path("evals/datasets/m2/knowledge_manifest.json")
 
 
 class _DeterministicLocalEmbeddingProvider:
-    """Offline 1024d deterministic embedding provider matching SiliconFlow BAAI/bge-m3 binding."""
+    """Offline deterministic provider matching the 1024d DashScope binding."""
 
     @property
     def provider_name(self) -> str:
-        return "siliconflow"
+        return "dashscope"
 
     @property
     def model_name(self) -> str:
-        return "BAAI/bge-m3"
+        return "qwen3.7-text-embedding-flash"
 
     @property
     def vector_dim(self) -> int:

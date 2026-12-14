@@ -1,0 +1,4634 @@
+{
+  "started_utc": "2026-12-14T00:27:50.688613+00:00",
+  "knowledge_digest": "d8da149926734e68cf21a8ab202c4ed235a8dc73a174a6eee4b31b92bf759692",
+  "split": "holdout",
+  "llm": "qwen3.7-flash",
+  "thinking": false,
+  "rerank": "qwen3.7-text-rerank",
+  "usage": {
+    "index/embeddings": {
+      "requests": 20,
+      "http_200": 20,
+      "total": 6446,
+      "input": 6446,
+      "output": 0,
+      "cached": 0
+    },
+    "diagnostic/embeddings": {
+      "requests": 34,
+      "http_200": 34,
+      "total": 1126,
+      "input": 1126,
+      "output": 0,
+      "cached": 0
+    },
+    "retrieval/embeddings": {
+      "requests": 34,
+      "http_200": 34,
+      "total": 1126,
+      "input": 1126,
+      "output": 0,
+      "cached": 0
+    },
+    "retrieval/reranks": {
+      "requests": 34,
+      "http_200": 34,
+      "total": 36717,
+      "input": 36717,
+      "output": 0,
+      "cached": 0
+    },
+    "agent/completions": {
+      "requests": 115,
+      "http_200": 115,
+      "total": 85788,
+      "input": 75924,
+      "output": 9864,
+      "cached": 1280
+    },
+    "agent/embeddings": {
+      "requests": 34,
+      "http_200": 34,
+      "total": 1036,
+      "input": 1036,
+      "output": 0,
+      "cached": 0
+    },
+    "agent/reranks": {
+      "requests": 34,
+      "http_200": 34,
+      "total": 37118,
+      "input": 37118,
+      "output": 0,
+      "cached": 0
+    }
+  },
+  "calibration_sha256": "17a55f4ecc6d0914626726c50b9a3295dc7f4b8682ea6afae77c9c06930883db",
+  "index": {
+    "collection": "audit065__dashscope__qwen3_7_text_embedding_f__1024d__zh_3c_crc32_v1__8d4557839827__t_3e53c9694640",
+    "binding": {
+      "embedding_provider": "dashscope",
+      "embedding_model": "qwen3.7-text-embedding-flash",
+      "vector_dim": 1024,
+      "sparse_encoder_version": "zh-3c-crc32-v1"
+    },
+    "documents": 20,
+    "chunks": 80,
+    "published_versions": 19
+  },
+  "arms": [
+    {
+      "threshold": 0.35,
+      "retrieval": [
+        {
+          "required": [
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf"
+          ],
+          "returned": [
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              1,
+              1,
+              0.9979106552647505
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              2,
+              5,
+              0.27150380898641896
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+              3,
+              2,
+              0.3172542990203233
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              4,
+              4,
+              0.2778517714613772
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+              5,
+              7,
+              0.1751737116797964
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              6,
+              3,
+              0.3099137418258665
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              7,
+              8,
+              0.1458907296337561
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              8,
+              6,
+              0.22811895946921878
+            ]
+          ],
+          "case_id": "M2-RAG-004",
+          "as_of": 1797120000,
+          "ms": 328,
+          "dense": [
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb"
+          ],
+          "sparse": [
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6"
+          ],
+          "returned": [
+            "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6",
+            "kb-prod-aero-book-16-faq@2026.12.v1#003-f54bee35d29d"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6",
+              1,
+              1,
+              0.9556449618414122
+            ],
+            [
+              "kb-prod-aero-book-16-faq@2026.12.v1#001-1d36eb84f4f9",
+              2,
+              5,
+              0.17602375767392925
+            ],
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#001-3218e7b2fa5a",
+              3,
+              4,
+              0.292939484083058
+            ],
+            [
+              "kb-prod-aero-book-16-faq@2026.12.v1#003-f54bee35d29d",
+              4,
+              2,
+              0.7727682212615127
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              5,
+              6,
+              0.05113964045557473
+            ],
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#000-643333be5b01",
+              6,
+              3,
+              0.3267043190657041
+            ],
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a",
+              7,
+              9,
+              0.0011613861697480354
+            ],
+            [
+              "kb-prod-aero-book-16-faq@2026.12.v1#000-bbe989bd4c93",
+              8,
+              8,
+              0.008687040873393448
+            ],
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#002-7ca9a55158fc",
+              9,
+              10,
+              0.0005535935788812396
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              10,
+              7,
+              0.013802492415421141
+            ]
+          ],
+          "case_id": "M2-RAG-009",
+          "as_of": 1797120000,
+          "ms": 297,
+          "dense": [
+            "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6",
+            "kb-prod-aero-book-16-manual@2026.12.v1#001-3218e7b2fa5a",
+            "kb-prod-aero-book-16-faq@2026.12.v1#001-1d36eb84f4f9",
+            "kb-prod-aero-book-16-faq@2026.12.v1#003-f54bee35d29d",
+            "kb-prod-aero-book-16-manual@2026.12.v1#000-643333be5b01",
+            "kb-prod-aero-book-16-manual@2026.12.v1#002-7ca9a55158fc",
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-prod-aero-book-16-faq@2026.12.v1#000-bbe989bd4c93",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c"
+          ],
+          "sparse": [
+            "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6",
+            "kb-prod-aero-book-16-faq@2026.12.v1#001-1d36eb84f4f9",
+            "kb-prod-aero-book-16-manual@2026.12.v1#001-3218e7b2fa5a",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-aero-book-16-faq@2026.12.v1#003-f54bee35d29d",
+            "kb-prod-aero-book-16-faq@2026.12.v1#000-bbe989bd4c93",
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-prod-aero-book-16-manual@2026.12.v1#000-643333be5b01",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-aero-book-16-manual@2026.12.v1#002-7ca9a55158fc"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb"
+          ],
+          "returned": [
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+              1,
+              1,
+              0.999999607750212
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+              2,
+              7,
+              0.09262309548108583
+            ],
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+              3,
+              5,
+              0.19884783738154715
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              4,
+              6,
+              0.17077893736555028
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              5,
+              4,
+              0.21154692574950007
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              6,
+              10,
+              0.003341933366628469
+            ],
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+              7,
+              9,
+              0.008301818296918673
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              8,
+              3,
+              0.2517583124244439
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+              9,
+              2,
+              0.28069529563606166
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              10,
+              8,
+              0.03228189237908741
+            ]
+          ],
+          "case_id": "M2-RAG-010",
+          "as_of": 1797120000,
+          "ms": 360,
+          "dense": [
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#001-a4a15040340a",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f"
+          ],
+          "sparse": [
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#001-a4a15040340a",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba"
+          ],
+          "returned": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+              1,
+              1,
+              0.997855043163389
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+              2,
+              7,
+              0.2226299720552432
+            ],
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077",
+              3,
+              6,
+              0.2348487156097363
+            ],
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+              4,
+              10,
+              0.0703005179295238
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+              5,
+              8,
+              0.0819567890551583
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              6,
+              4,
+              0.3589785002038713
+            ],
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#001-a4a15040340a",
+              7,
+              5,
+              0.32717911597939753
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+              8,
+              3,
+              0.36902717034435684
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              9,
+              2,
+              0.38342551123691504
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+              10,
+              9,
+              0.07285558906890321
+            ]
+          ],
+          "case_id": "M2-RAG-013",
+          "as_of": 1797120000,
+          "ms": 344,
+          "dense": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#001-a4a15040340a",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0"
+          ],
+          "sparse": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#001-a4a15040340a",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f"
+          ]
+        },
+        {
+          "required": [],
+          "returned": [],
+          "rrf_hits": 0,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": null,
+          "rr": null,
+          "candidates": [
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              1,
+              5,
+              0.0037046288237750358
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              2,
+              8,
+              0.001374596304626663
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              3,
+              3,
+              0.016862899720322455
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+              4,
+              4,
+              0.003971657381872551
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+              5,
+              6,
+              0.002164636186400337
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+              6,
+              10,
+              0.00041326382027451203
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+              7,
+              2,
+              0.03229898349165006
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              8,
+              1,
+              0.04593210348357846
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              9,
+              7,
+              0.0021525446549038874
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              10,
+              9,
+              0.0008500526522841612
+            ]
+          ],
+          "case_id": "M2-RAG-014",
+          "as_of": 1797120000,
+          "ms": 297,
+          "dense": [
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb"
+          ],
+          "sparse": [
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311"
+          ],
+          "returned": [
+            "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311",
+            "kb-prod-aero-book-14-faq@2026.12.v1#002-7b690c9ffcb1",
+            "kb-prod-aero-book-14-manual@2026.12.v1#002-ad80ff7522fd",
+            "kb-prod-aero-book-14-faq@2026.12.v1#000-4e933b97a26a"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311",
+              1,
+              1,
+              0.7911433083316874
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              2,
+              5,
+              0.38721309808367593
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#002-7b690c9ffcb1",
+              3,
+              2,
+              0.5950577418858563
+            ],
+            [
+              "kb-prod-aero-book-14-manual@2026.12.v1#002-ad80ff7522fd",
+              4,
+              3,
+              0.4564311946654305
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#000-4e933b97a26a",
+              5,
+              4,
+              0.43113799724344626
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#001-a2152dc70706",
+              6,
+              10,
+              0.005061712417129105
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              7,
+              9,
+              0.08542871673665675
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#003-773965f10bd4",
+              8,
+              7,
+              0.20172659894902323
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              9,
+              8,
+              0.1227042325516739
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              10,
+              6,
+              0.3168131012644262
+            ]
+          ],
+          "case_id": "M2-RAG-117",
+          "as_of": 1798761601,
+          "ms": 375,
+          "dense": [
+            "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311",
+            "kb-prod-aero-book-14-faq@2026.12.v1#002-7b690c9ffcb1",
+            "kb-prod-aero-book-14-faq@2026.12.v1#000-4e933b97a26a",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-aero-book-14-faq@2026.12.v1#001-a2152dc70706",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-prod-aero-book-14-faq@2026.12.v1#003-773965f10bd4",
+            "kb-prod-aero-book-14-manual@2026.12.v1#001-0388853288d8",
+            "kb-prod-aero-book-14-manual@2026.12.v1#002-ad80ff7522fd",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-prod-aero-book-14-manual@2026.12.v1#000-3271ebd82439",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f"
+          ],
+          "sparse": [
+            "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311",
+            "kb-prod-aero-book-14-manual@2026.12.v1#002-ad80ff7522fd",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-prod-aero-book-14-faq@2026.12.v1#001-a2152dc70706",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-aero-book-14-faq@2026.12.v1#003-773965f10bd4",
+            "kb-prod-aero-book-14-faq@2026.12.v1#002-7b690c9ffcb1",
+            "kb-prod-aero-book-14-faq@2026.12.v1#000-4e933b97a26a",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-aero-book-14-manual@2026.12.v1#001-0388853288d8",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a"
+          ],
+          "returned": [
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a",
+              1,
+              1,
+              0.9474882289572302
+            ],
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#000-643333be5b01",
+              2,
+              2,
+              0.3034275728661777
+            ],
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#002-7ca9a55158fc",
+              3,
+              10,
+              0.024814759908266926
+            ],
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#001-3218e7b2fa5a",
+              4,
+              3,
+              0.254125892889714
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              5,
+              4,
+              0.23249630325044823
+            ],
+            [
+              "kb-prod-aero-book-16-faq@2026.12.v1#000-bbe989bd4c93",
+              6,
+              8,
+              0.09599574141396272
+            ],
+            [
+              "kb-prod-aero-book-16-faq@2026.12.v1#001-1d36eb84f4f9",
+              7,
+              7,
+              0.11789091206337032
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              8,
+              9,
+              0.05407090047109808
+            ],
+            [
+              "kb-prod-aero-book-16-faq@2026.12.v1#003-f54bee35d29d",
+              9,
+              5,
+              0.226004186331976
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              10,
+              6,
+              0.15546100018864245
+            ]
+          ],
+          "case_id": "M2-RAG-118",
+          "as_of": 1798761601,
+          "ms": 375,
+          "dense": [
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a",
+            "kb-prod-aero-book-16-manual@2026.12.v1#002-7ca9a55158fc",
+            "kb-prod-aero-book-16-faq@2026.12.v1#000-bbe989bd4c93",
+            "kb-prod-aero-book-16-manual@2026.12.v1#000-643333be5b01",
+            "kb-prod-aero-book-16-faq@2026.12.v1#001-1d36eb84f4f9",
+            "kb-prod-aero-book-16-manual@2026.12.v1#001-3218e7b2fa5a",
+            "kb-prod-aero-book-16-faq@2026.12.v1#003-f54bee35d29d",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb"
+          ],
+          "sparse": [
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a",
+            "kb-prod-aero-book-16-manual@2026.12.v1#000-643333be5b01",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-aero-book-16-manual@2026.12.v1#001-3218e7b2fa5a",
+            "kb-prod-aero-book-16-manual@2026.12.v1#002-7ca9a55158fc",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-aero-book-16-faq@2026.12.v1#000-bbe989bd4c93",
+            "kb-prod-aero-book-16-faq@2026.12.v1#003-f54bee35d29d",
+            "kb-prod-aero-book-16-faq@2026.12.v1#001-1d36eb84f4f9",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb"
+          ],
+          "returned": [
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb",
+              1,
+              1,
+              0.8146388533147684
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              2,
+              7,
+              0.1287596304333019
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+              3,
+              2,
+              0.2785802995036393
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+              4,
+              3,
+              0.2550432500971258
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              5,
+              10,
+              0.0010966177433909818
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              6,
+              5,
+              0.20305306197795875
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              7,
+              6,
+              0.18423088654518122
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+              8,
+              4,
+              0.21233621310512707
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              9,
+              8,
+              0.03748481170623824
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              10,
+              9,
+              0.012092534609240091
+            ]
+          ],
+          "case_id": "M2-RAG-119",
+          "as_of": 1798761601,
+          "ms": 344,
+          "dense": [
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98"
+          ],
+          "sparse": [
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-mag-case-x1-manual@2026.12.v1#004-6e58dd5784a3"
+          ],
+          "returned": [
+            "kb-prod-mag-case-x1-manual@2026.12.v1#004-6e58dd5784a3",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#001-862f44f42c89",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#003-8da4bdaf5ddd",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#000-7e06f9c469d7"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-mag-case-x1-manual@2026.12.v1#003-8da4bdaf5ddd",
+              1,
+              3,
+              0.4824811881186367
+            ],
+            [
+              "kb-prod-mag-case-x1-manual@2026.12.v1#000-7e06f9c469d7",
+              2,
+              4,
+              0.45776595962999667
+            ],
+            [
+              "kb-prod-mag-case-x1-manual@2026.12.v1#001-862f44f42c89",
+              3,
+              2,
+              0.5790448712800254
+            ],
+            [
+              "kb-prod-mag-case-x1-manual@2026.12.v1#004-6e58dd5784a3",
+              4,
+              1,
+              0.8963730754222112
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              5,
+              6,
+              0.22475333298520567
+            ],
+            [
+              "kb-prod-mag-case-x1-manual@2026.12.v1#002-d999e2544893",
+              6,
+              5,
+              0.3179754664518413
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              7,
+              9,
+              0.030220714185873798
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              8,
+              10,
+              0.002479431356701034
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+              9,
+              8,
+              0.05286696372010974
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              10,
+              7,
+              0.2095532721599183
+            ]
+          ],
+          "case_id": "M2-RAG-120",
+          "as_of": 1798761601,
+          "ms": 313,
+          "dense": [
+            "kb-prod-mag-case-x1-manual@2026.12.v1#003-8da4bdaf5ddd",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#000-7e06f9c469d7",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#001-862f44f42c89",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#002-d999e2544893",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#004-6e58dd5784a3",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f"
+          ],
+          "sparse": [
+            "kb-prod-mag-case-x1-manual@2026.12.v1#000-7e06f9c469d7",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#003-8da4bdaf5ddd",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#001-862f44f42c89",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#004-6e58dd5784a3",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#002-d999e2544893"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077"
+          ],
+          "returned": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077",
+              1,
+              1,
+              0.9358774785346105
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+              2,
+              7,
+              0.02491912480255387
+            ],
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+              3,
+              5,
+              0.04983605918962636
+            ],
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+              4,
+              3,
+              0.05924407908458207
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              5,
+              8,
+              0.019607494580690943
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+              6,
+              9,
+              0.005087399125299152
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              7,
+              4,
+              0.05573757967631893
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              8,
+              2,
+              0.1682921167567349
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+              9,
+              10,
+              0.0011945004235480172
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+              10,
+              6,
+              0.03447046687997052
+            ]
+          ],
+          "case_id": "M2-RAG-121",
+          "as_of": 1798761601,
+          "ms": 359,
+          "dense": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#001-a4a15040340a",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0"
+          ],
+          "sparse": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a"
+          ],
+          "returned": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#000-38fa5c4d8477",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#003-422b9e7faf37"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a",
+              1,
+              1,
+              0.9987307755236468
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#000-38fa5c4d8477",
+              2,
+              2,
+              0.46301511700889963
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#004-50336b3ae650",
+              3,
+              5,
+              0.3656943619912873
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#002-583ffa29e95e",
+              4,
+              8,
+              0.3054499319516413
+            ],
+            [
+              "kb-prod-nova-x1-pro-faq@2026.12.v1#003-f6e9d967e3f1",
+              5,
+              7,
+              0.34529092753807733
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#006-4802f0fb5fbc",
+              6,
+              6,
+              0.3620781497054716
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#003-422b9e7faf37",
+              7,
+              4,
+              0.37314004100585885
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              8,
+              3,
+              0.3831672081964617
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#001-13d4bfabdd41",
+              9,
+              9,
+              0.271961336764163
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              10,
+              10,
+              0.07376595566478861
+            ]
+          ],
+          "case_id": "M2-RAG-122",
+          "as_of": 1798761601,
+          "ms": 297,
+          "dense": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#003-f6e9d967e3f1",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#000-38fa5c4d8477",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#006-4802f0fb5fbc",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#004-50336b3ae650",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#004-d45b8a48de41",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#003-422b9e7faf37",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#000-fa6149bbc1a0",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#002-583ffa29e95e",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#001-485d5366ba83",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#001-13d4bfabdd41",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#002-d0a476c60ebd",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f"
+          ],
+          "sparse": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#000-38fa5c4d8477",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#002-583ffa29e95e",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#004-50336b3ae650",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#003-422b9e7faf37",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#001-13d4bfabdd41",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#007-da8381f7f98c",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#006-4802f0fb5fbc",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#003-f77081b987a1"
+          ],
+          "returned": [
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#003-f77081b987a1"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-sonic-buds-2-faq@2026.12.v1#003-f77081b987a1",
+              1,
+              1,
+              0.9488706647462433
+            ],
+            [
+              "kb-prod-sonic-buds-2-manual@2026.12.v1#001-0b40c28e31ad",
+              2,
+              2,
+              0.3313571783992859
+            ],
+            [
+              "kb-prod-sonic-buds-2-manual@2026.12.v1#000-efad0561de5b",
+              3,
+              4,
+              0.3194439543445705
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+              4,
+              10,
+              0.060537818814606126
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              5,
+              9,
+              0.09469994314089741
+            ],
+            [
+              "kb-prod-sonic-buds-2-faq@2026.12.v1#000-3d3dfb584021",
+              6,
+              5,
+              0.1437173940410406
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              7,
+              3,
+              0.3203806669787257
+            ],
+            [
+              "kb-prod-sonic-buds-2-faq@2026.12.v1#002-1272340a46b5",
+              8,
+              7,
+              0.13350468996019116
+            ],
+            [
+              "kb-prod-sonic-buds-2-faq@2026.12.v1#001-613bc9161a7f",
+              9,
+              8,
+              0.11812984809026406
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              10,
+              6,
+              0.1422321829357293
+            ]
+          ],
+          "case_id": "M2-RAG-123",
+          "as_of": 1798761601,
+          "ms": 328,
+          "dense": [
+            "kb-prod-sonic-buds-2-manual@2026.12.v1#001-0b40c28e31ad",
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#003-f77081b987a1",
+            "kb-prod-sonic-buds-2-manual@2026.12.v1#000-efad0561de5b",
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#000-3d3dfb584021",
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#002-1272340a46b5",
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#001-613bc9161a7f",
+            "kb-prod-sonic-buds-2-manual@2026.12.v1#002-35bfbeffd6a6",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf"
+          ],
+          "sparse": [
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#003-f77081b987a1",
+            "kb-prod-sonic-buds-2-manual@2026.12.v1#000-efad0561de5b",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-prod-sonic-buds-2-manual@2026.12.v1#001-0b40c28e31ad",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-prod-sonic-buds-2-manual@2026.12.v1#002-35bfbeffd6a6",
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#001-613bc9161a7f",
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#000-3d3dfb584021",
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#002-1272340a46b5",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c"
+          ]
+        },
+        {
+          "required": [],
+          "returned": [],
+          "rrf_hits": 0,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": null,
+          "rr": null,
+          "candidates": [
+            [
+              "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311",
+              1,
+              2,
+              0.1775817221966271
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#002-7b690c9ffcb1",
+              2,
+              8,
+              0.039518858680648195
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#000-4e933b97a26a",
+              3,
+              1,
+              0.25312487292775343
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#003-773965f10bd4",
+              4,
+              5,
+              0.04899376810425665
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              5,
+              4,
+              0.06347075548559555
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              6,
+              10,
+              0.002334964434544007
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              7,
+              7,
+              0.04254792259683288
+            ],
+            [
+              "kb-prod-aero-book-14-manual@2026.12.v1#001-0388853288d8",
+              8,
+              3,
+              0.07880135115151288
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#001-a2152dc70706",
+              9,
+              6,
+              0.047518762212769294
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              10,
+              9,
+              0.003586654857530569
+            ]
+          ],
+          "case_id": "M2-RAG-124",
+          "as_of": 1798761601,
+          "ms": 328,
+          "dense": [
+            "kb-prod-aero-book-14-faq@2026.12.v1#002-7b690c9ffcb1",
+            "kb-prod-aero-book-14-faq@2026.12.v1#003-773965f10bd4",
+            "kb-prod-aero-book-14-faq@2026.12.v1#000-4e933b97a26a",
+            "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311",
+            "kb-prod-aero-book-14-manual@2026.12.v1#001-0388853288d8",
+            "kb-prod-aero-book-14-faq@2026.12.v1#001-a2152dc70706",
+            "kb-prod-aero-book-14-manual@2026.12.v1#002-ad80ff7522fd",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-prod-aero-book-14-manual@2026.12.v1#000-3271ebd82439",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0"
+          ],
+          "sparse": [
+            "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311",
+            "kb-prod-aero-book-14-faq@2026.12.v1#000-4e933b97a26a",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-prod-aero-book-14-faq@2026.12.v1#003-773965f10bd4",
+            "kb-prod-aero-book-14-faq@2026.12.v1#002-7b690c9ffcb1",
+            "kb-prod-aero-book-14-faq@2026.12.v1#001-a2152dc70706",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-aero-book-14-manual@2026.12.v1#001-0388853288d8",
+            "kb-prod-aero-book-14-manual@2026.12.v1#000-3271ebd82439",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [],
+          "returned": [
+            "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05"
+          ],
+          "rrf_hits": 0,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": null,
+          "rr": null,
+          "candidates": [
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+              1,
+              1,
+              0.3826800507164206
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+              2,
+              3,
+              0.142784348003744
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              3,
+              6,
+              0.09731844908300624
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              4,
+              8,
+              0.0036256338814225075
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+              5,
+              2,
+              0.154352356150054
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              6,
+              4,
+              0.12662759598890455
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              7,
+              10,
+              0.0019250581150848656
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              8,
+              9,
+              0.0036070615653114313
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+              9,
+              7,
+              0.011350334420261288
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              10,
+              5,
+              0.1246886017887881
+            ]
+          ],
+          "case_id": "M2-RAG-125",
+          "as_of": 1798761601,
+          "ms": 359,
+          "dense": [
+            "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf"
+          ],
+          "sparse": [
+            "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [],
+          "returned": [
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#003-8e4f271ebf7e",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#000-5e0930f0f089",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#001-6d1108d5eb23"
+          ],
+          "rrf_hits": 0,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": null,
+          "rr": null,
+          "candidates": [
+            [
+              "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#000-5e0930f0f089",
+              1,
+              2,
+              0.5884345057157043
+            ],
+            [
+              "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#002-db98f567aadd",
+              2,
+              4,
+              0.2778771717351153
+            ],
+            [
+              "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#001-6d1108d5eb23",
+              3,
+              3,
+              0.5671509882006183
+            ],
+            [
+              "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#003-8e4f271ebf7e",
+              4,
+              1,
+              0.6003152241034907
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              5,
+              8,
+              0.002599709668835104
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              6,
+              9,
+              0.00201704403460895
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              7,
+              5,
+              0.14716201875641882
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+              8,
+              7,
+              0.008866705789525753
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              9,
+              10,
+              0.0014056978158282218
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              10,
+              6,
+              0.12482374530069795
+            ]
+          ],
+          "case_id": "M2-RAG-126",
+          "as_of": 1798761601,
+          "ms": 343,
+          "dense": [
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#000-5e0930f0f089",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#001-6d1108d5eb23",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#002-db98f567aadd",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#003-8e4f271ebf7e",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766"
+          ],
+          "sparse": [
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#002-db98f567aadd",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#000-5e0930f0f089",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#001-6d1108d5eb23",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#003-8e4f271ebf7e",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c"
+          ]
+        },
+        {
+          "required": [],
+          "returned": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#003-422b9e7faf37"
+          ],
+          "rrf_hits": 0,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": null,
+          "rr": null,
+          "candidates": [
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#000-38fa5c4d8477",
+              1,
+              2,
+              0.3001232093941632
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#003-422b9e7faf37",
+              2,
+              1,
+              0.3650556287832827
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#002-583ffa29e95e",
+              3,
+              9,
+              0.01598544936738655
+            ],
+            [
+              "kb-prod-nova-x1-pro-faq@2026.12.v1#003-f6e9d967e3f1",
+              4,
+              3,
+              0.24481965977027614
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              5,
+              5,
+              0.10295201290209804
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a",
+              6,
+              10,
+              0.0030378247340949738
+            ],
+            [
+              "kb-prod-nova-x1-pro-faq@2026.12.v1#000-fa6149bbc1a0",
+              7,
+              4,
+              0.21345339729814705
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#006-4802f0fb5fbc",
+              8,
+              8,
+              0.016357607003043007
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#004-50336b3ae650",
+              9,
+              7,
+              0.01843233681802542
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#001-13d4bfabdd41",
+              10,
+              6,
+              0.041599124869147575
+            ]
+          ],
+          "case_id": "M2-RAG-127",
+          "as_of": 1798761601,
+          "ms": 328,
+          "dense": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#000-38fa5c4d8477",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#003-f6e9d967e3f1",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#000-fa6149bbc1a0",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#003-422b9e7faf37",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#002-d0a476c60ebd",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#006-4802f0fb5fbc",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#001-485d5366ba83",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#004-d45b8a48de41",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#002-583ffa29e95e",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#001-13d4bfabdd41",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#004-50336b3ae650",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf"
+          ],
+          "sparse": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#003-422b9e7faf37",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#000-38fa5c4d8477",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#002-583ffa29e95e",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#004-50336b3ae650",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#001-13d4bfabdd41",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#007-da8381f7f98c",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#006-4802f0fb5fbc",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [],
+          "returned": [
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c"
+          ],
+          "rrf_hits": 0,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": null,
+          "rr": null,
+          "candidates": [
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              1,
+              1,
+              0.48380865059567835
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              2,
+              6,
+              0.3498478103670214
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              3,
+              5,
+              0.35116408424538903
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+              4,
+              3,
+              0.374567271735054
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+              5,
+              7,
+              0.2625710700081155
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              6,
+              4,
+              0.36815282223591295
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              7,
+              8,
+              0.009690862751203233
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              8,
+              2,
+              0.38121936132283596
+            ]
+          ],
+          "case_id": "M2-RAG-128",
+          "as_of": 1798761601,
+          "ms": 312,
+          "dense": [
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb"
+          ],
+          "sparse": [
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        }
+      ],
+      "agent": [
+        {
+          "case_id": "M2-RAG-004",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "omitted",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98"
+          ],
+          "cited": [
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 3485
+        },
+        {
+          "case_id": "M2-RAG-009",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6",
+            "kb-prod-aero-book-16-faq@2026.12.v1#003-f54bee35d29d"
+          ],
+          "cited": [
+            "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 4515
+        },
+        {
+          "case_id": "M2-RAG-010",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "normalized",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c"
+          ],
+          "cited": [],
+          "flags": [
+            "ungrounded_step_removed",
+            "degraded_to_no_evidence"
+          ],
+          "passed": false,
+          "ms": 4125
+        },
+        {
+          "case_id": "M2-RAG-013",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba"
+          ],
+          "cited": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 4141
+        },
+        {
+          "case_id": "M2-RAG-014",
+          "intent": "presales",
+          "outcome": "no_result",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": "no_evidence",
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 2281
+        },
+        {
+          "case_id": "M2-CAT-003",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "get_product_by_query",
+          "expected_tool": "get_product_by_query",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": null,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 1906
+        },
+        {
+          "case_id": "M2-CAT-008",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "compare_products",
+          "expected_tool": "compare_products",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": null,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 3078
+        },
+        {
+          "case_id": "M2-CAT-010",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "check_sku_stock",
+          "expected_tool": "check_sku_stock",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": null,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 2500
+        },
+        {
+          "case_id": "M2-CAT-014",
+          "intent": "presales",
+          "outcome": "clarify",
+          "tool": "get_product_by_query",
+          "expected_tool": "get_product_by_query",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": null,
+          "tool_error": "ambiguous_product_query",
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 1641
+        },
+        {
+          "case_id": "M2-RAG-117",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311",
+            "kb-prod-aero-book-14-faq@2026.12.v1#002-7b690c9ffcb1",
+            "kb-prod-aero-book-14-faq@2026.12.v1#000-4e933b97a26a",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766"
+          ],
+          "cited": [
+            "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 4344
+        },
+        {
+          "case_id": "M2-RAG-118",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a"
+          ],
+          "cited": [
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 3953
+        },
+        {
+          "case_id": "M2-RAG-119",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb"
+          ],
+          "cited": [],
+          "flags": [
+            "ungrounded_step_removed",
+            "degraded_to_no_evidence"
+          ],
+          "passed": false,
+          "ms": 4141
+        },
+        {
+          "case_id": "M2-RAG-120",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-mag-case-x1-manual@2026.12.v1#004-6e58dd5784a3",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#002-d999e2544893",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#001-862f44f42c89",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#003-8da4bdaf5ddd"
+          ],
+          "cited": [
+            "kb-prod-mag-case-x1-manual@2026.12.v1#004-6e58dd5784a3"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 3922
+        },
+        {
+          "case_id": "M2-RAG-121",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077"
+          ],
+          "cited": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 3672
+        },
+        {
+          "case_id": "M2-RAG-122",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#004-50336b3ae650"
+          ],
+          "cited": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 5313
+        },
+        {
+          "case_id": "M2-RAG-123",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#003-f77081b987a1",
+            "kb-prod-sonic-buds-2-manual@2026.12.v1#001-0b40c28e31ad",
+            "kb-prod-sonic-buds-2-manual@2026.12.v1#000-efad0561de5b"
+          ],
+          "cited": [
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#003-f77081b987a1"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 4562
+        },
+        {
+          "case_id": "M2-RAG-124",
+          "intent": "presales",
+          "outcome": "no_result",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": "no_evidence",
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 1969
+        },
+        {
+          "case_id": "M2-RAG-125",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b"
+          ],
+          "cited": [],
+          "flags": [
+            "stale_or_invalid_citation_removed",
+            "degraded_to_no_evidence"
+          ],
+          "passed": true,
+          "ms": 3219
+        },
+        {
+          "case_id": "M2-RAG-126",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#003-8e4f271ebf7e",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#000-5e0930f0f089",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#001-6d1108d5eb23"
+          ],
+          "cited": [],
+          "flags": [
+            "stale_or_invalid_citation_removed",
+            "degraded_to_no_evidence"
+          ],
+          "passed": true,
+          "ms": 3172
+        },
+        {
+          "case_id": "M2-RAG-127",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#003-422b9e7faf37"
+          ],
+          "cited": [],
+          "flags": [
+            "empty_or_unparseable_draft_degraded"
+          ],
+          "passed": true,
+          "ms": 2594
+        },
+        {
+          "case_id": "M2-RAG-128",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "omitted",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766"
+          ],
+          "cited": [],
+          "flags": [
+            "stale_or_invalid_citation_removed",
+            "degraded_to_no_evidence"
+          ],
+          "passed": true,
+          "ms": 2906
+        }
+      ],
+      "summary": {
+        "checkpoints": 17,
+        "answerable": 11,
+        "dense_recall_at_15": 1.0,
+        "sparse_recall_at_15": 1.0,
+        "rrf_recall_at_10": 1.0,
+        "recall_at_4": 1.0,
+        "mrr_at_4": 1.0,
+        "negative": 6,
+        "correct_abstentions": 2,
+        "forbidden_hits": 0,
+        "agent_cases": 21,
+        "presales_routes": 21,
+        "tool_matches": 21,
+        "passed": 19,
+        "p95_graph_ms": 4562
+      }
+    },
+    {
+      "threshold": 0.8,
+      "retrieval": [
+        {
+          "required": [
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf"
+          ],
+          "returned": [
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              1,
+              1,
+              0.9979106552647505
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              2,
+              5,
+              0.27150380898641896
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+              3,
+              2,
+              0.3172542990203233
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              4,
+              4,
+              0.2778517714613772
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+              5,
+              7,
+              0.1751737116797964
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              6,
+              3,
+              0.3099137418258665
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              7,
+              6,
+              0.22811895946921878
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              8,
+              8,
+              0.1458907296337561
+            ]
+          ],
+          "case_id": "M2-RAG-004",
+          "as_of": 1797120000,
+          "ms": 360,
+          "dense": [
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb"
+          ],
+          "sparse": [
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6"
+          ],
+          "returned": [
+            "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6",
+              1,
+              1,
+              0.9556449618414122
+            ],
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#001-3218e7b2fa5a",
+              2,
+              4,
+              0.292939484083058
+            ],
+            [
+              "kb-prod-aero-book-16-faq@2026.12.v1#001-1d36eb84f4f9",
+              3,
+              5,
+              0.17602375767392925
+            ],
+            [
+              "kb-prod-aero-book-16-faq@2026.12.v1#003-f54bee35d29d",
+              4,
+              2,
+              0.7727682212615127
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              5,
+              6,
+              0.05113964045557473
+            ],
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#000-643333be5b01",
+              6,
+              3,
+              0.3267043190657041
+            ],
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a",
+              7,
+              9,
+              0.0011613861697480354
+            ],
+            [
+              "kb-prod-aero-book-16-faq@2026.12.v1#000-bbe989bd4c93",
+              8,
+              8,
+              0.008687040873393448
+            ],
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#002-7ca9a55158fc",
+              9,
+              10,
+              0.0005535935788812396
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              10,
+              7,
+              0.013802492415421141
+            ]
+          ],
+          "case_id": "M2-RAG-009",
+          "as_of": 1797120000,
+          "ms": 313,
+          "dense": [
+            "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6",
+            "kb-prod-aero-book-16-manual@2026.12.v1#001-3218e7b2fa5a",
+            "kb-prod-aero-book-16-faq@2026.12.v1#001-1d36eb84f4f9",
+            "kb-prod-aero-book-16-faq@2026.12.v1#003-f54bee35d29d",
+            "kb-prod-aero-book-16-manual@2026.12.v1#000-643333be5b01",
+            "kb-prod-aero-book-16-manual@2026.12.v1#002-7ca9a55158fc",
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-prod-aero-book-16-faq@2026.12.v1#000-bbe989bd4c93",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c"
+          ],
+          "sparse": [
+            "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6",
+            "kb-prod-aero-book-16-faq@2026.12.v1#001-1d36eb84f4f9",
+            "kb-prod-aero-book-16-manual@2026.12.v1#001-3218e7b2fa5a",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-aero-book-16-faq@2026.12.v1#003-f54bee35d29d",
+            "kb-prod-aero-book-16-faq@2026.12.v1#000-bbe989bd4c93",
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-prod-aero-book-16-manual@2026.12.v1#000-643333be5b01",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-aero-book-16-manual@2026.12.v1#002-7ca9a55158fc"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb"
+          ],
+          "returned": [
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+              1,
+              1,
+              0.999999607750212
+            ],
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+              2,
+              5,
+              0.19884783738154715
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+              3,
+              7,
+              0.09262309548108583
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              4,
+              6,
+              0.17077893736555028
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              5,
+              4,
+              0.21154692574950007
+            ],
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+              6,
+              9,
+              0.008301818296918673
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              7,
+              10,
+              0.003341933366628469
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              8,
+              3,
+              0.2517583124244439
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+              9,
+              2,
+              0.28069529563606166
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              10,
+              8,
+              0.03228189237908741
+            ]
+          ],
+          "case_id": "M2-RAG-010",
+          "as_of": 1797120000,
+          "ms": 328,
+          "dense": [
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#001-a4a15040340a",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f"
+          ],
+          "sparse": [
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#001-a4a15040340a",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba"
+          ],
+          "returned": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+              1,
+              1,
+              0.997855043163389
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+              2,
+              7,
+              0.2226299720552432
+            ],
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077",
+              3,
+              6,
+              0.2348487156097363
+            ],
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+              4,
+              10,
+              0.0703005179295238
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+              5,
+              8,
+              0.0819567890551583
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              6,
+              4,
+              0.3589785002038713
+            ],
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#001-a4a15040340a",
+              7,
+              5,
+              0.32717911597939753
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+              8,
+              3,
+              0.36902717034435684
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              9,
+              2,
+              0.38342551123691504
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+              10,
+              9,
+              0.07285558906890321
+            ]
+          ],
+          "case_id": "M2-RAG-013",
+          "as_of": 1797120000,
+          "ms": 359,
+          "dense": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#001-a4a15040340a",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0"
+          ],
+          "sparse": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#001-a4a15040340a",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f"
+          ]
+        },
+        {
+          "required": [],
+          "returned": [],
+          "rrf_hits": 0,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": null,
+          "rr": null,
+          "candidates": [
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              1,
+              6,
+              0.0037046288237750358
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              2,
+              9,
+              0.001374596304626663
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              3,
+              4,
+              0.016862899720322455
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+              4,
+              5,
+              0.003971657381872551
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+              5,
+              7,
+              0.002164636186400337
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+              6,
+              10,
+              0.00041326382027451203
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+              7,
+              3,
+              0.03229898349165006
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              8,
+              1,
+              0.04593210348357846
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              9,
+              8,
+              0.0021525446549038874
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb",
+              10,
+              2,
+              0.03311102159932411
+            ]
+          ],
+          "case_id": "M2-RAG-014",
+          "as_of": 1797120000,
+          "ms": 328,
+          "dense": [
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb"
+          ],
+          "sparse": [
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311"
+          ],
+          "returned": [],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 0.0,
+          "rr": 0,
+          "candidates": [
+            [
+              "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311",
+              1,
+              1,
+              0.7911433083316874
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              2,
+              5,
+              0.38721309808367593
+            ],
+            [
+              "kb-prod-aero-book-14-manual@2026.12.v1#002-ad80ff7522fd",
+              3,
+              3,
+              0.4564311946654305
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#002-7b690c9ffcb1",
+              4,
+              2,
+              0.5950577418858563
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#000-4e933b97a26a",
+              5,
+              4,
+              0.43113799724344626
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#001-a2152dc70706",
+              6,
+              10,
+              0.005061712417129105
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              7,
+              9,
+              0.08542871673665675
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#003-773965f10bd4",
+              8,
+              7,
+              0.20172659894902323
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              9,
+              8,
+              0.1227042325516739
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              10,
+              6,
+              0.3168131012644262
+            ]
+          ],
+          "case_id": "M2-RAG-117",
+          "as_of": 1798761601,
+          "ms": 344,
+          "dense": [
+            "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311",
+            "kb-prod-aero-book-14-faq@2026.12.v1#002-7b690c9ffcb1",
+            "kb-prod-aero-book-14-faq@2026.12.v1#000-4e933b97a26a",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-aero-book-14-faq@2026.12.v1#001-a2152dc70706",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-prod-aero-book-14-faq@2026.12.v1#003-773965f10bd4",
+            "kb-prod-aero-book-14-manual@2026.12.v1#001-0388853288d8",
+            "kb-prod-aero-book-14-manual@2026.12.v1#002-ad80ff7522fd",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-prod-aero-book-14-manual@2026.12.v1#000-3271ebd82439",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f"
+          ],
+          "sparse": [
+            "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311",
+            "kb-prod-aero-book-14-manual@2026.12.v1#002-ad80ff7522fd",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-prod-aero-book-14-faq@2026.12.v1#001-a2152dc70706",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-aero-book-14-faq@2026.12.v1#003-773965f10bd4",
+            "kb-prod-aero-book-14-faq@2026.12.v1#002-7b690c9ffcb1",
+            "kb-prod-aero-book-14-faq@2026.12.v1#000-4e933b97a26a",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-aero-book-14-manual@2026.12.v1#001-0388853288d8",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a"
+          ],
+          "returned": [
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a",
+              1,
+              1,
+              0.9474882289572302
+            ],
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#000-643333be5b01",
+              2,
+              2,
+              0.3034275728661777
+            ],
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#002-7ca9a55158fc",
+              3,
+              10,
+              0.024814759908266926
+            ],
+            [
+              "kb-prod-aero-book-16-manual@2026.12.v1#001-3218e7b2fa5a",
+              4,
+              3,
+              0.254125892889714
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              5,
+              4,
+              0.23249630325044823
+            ],
+            [
+              "kb-prod-aero-book-16-faq@2026.12.v1#000-bbe989bd4c93",
+              6,
+              8,
+              0.09599574141396272
+            ],
+            [
+              "kb-prod-aero-book-16-faq@2026.12.v1#001-1d36eb84f4f9",
+              7,
+              7,
+              0.11789091206337032
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              8,
+              9,
+              0.05407090047109808
+            ],
+            [
+              "kb-prod-aero-book-16-faq@2026.12.v1#003-f54bee35d29d",
+              9,
+              5,
+              0.226004186331976
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              10,
+              6,
+              0.15546100018864245
+            ]
+          ],
+          "case_id": "M2-RAG-118",
+          "as_of": 1798761601,
+          "ms": 484,
+          "dense": [
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a",
+            "kb-prod-aero-book-16-manual@2026.12.v1#002-7ca9a55158fc",
+            "kb-prod-aero-book-16-faq@2026.12.v1#000-bbe989bd4c93",
+            "kb-prod-aero-book-16-faq@2026.12.v1#001-1d36eb84f4f9",
+            "kb-prod-aero-book-16-manual@2026.12.v1#000-643333be5b01",
+            "kb-prod-aero-book-16-manual@2026.12.v1#001-3218e7b2fa5a",
+            "kb-prod-aero-book-16-faq@2026.12.v1#003-f54bee35d29d",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb"
+          ],
+          "sparse": [
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a",
+            "kb-prod-aero-book-16-manual@2026.12.v1#000-643333be5b01",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-aero-book-16-manual@2026.12.v1#001-3218e7b2fa5a",
+            "kb-prod-aero-book-16-manual@2026.12.v1#002-7ca9a55158fc",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-aero-book-16-faq@2026.12.v1#000-bbe989bd4c93",
+            "kb-prod-aero-book-16-faq@2026.12.v1#003-f54bee35d29d",
+            "kb-prod-aero-book-16-faq@2026.12.v1#001-1d36eb84f4f9",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb"
+          ],
+          "returned": [
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb",
+              1,
+              1,
+              0.8146388533147684
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              2,
+              7,
+              0.1287596304333019
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+              3,
+              2,
+              0.2785802995036393
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+              4,
+              3,
+              0.2550432500971258
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              5,
+              10,
+              0.0010966177433909818
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              6,
+              5,
+              0.20305306197795875
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              7,
+              6,
+              0.18423088654518122
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+              8,
+              4,
+              0.21233621310512707
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              9,
+              8,
+              0.03748481170623824
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              10,
+              9,
+              0.012092534609240091
+            ]
+          ],
+          "case_id": "M2-RAG-119",
+          "as_of": 1798761601,
+          "ms": 329,
+          "dense": [
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98"
+          ],
+          "sparse": [
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-mag-case-x1-manual@2026.12.v1#004-6e58dd5784a3"
+          ],
+          "returned": [
+            "kb-prod-mag-case-x1-manual@2026.12.v1#004-6e58dd5784a3"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-mag-case-x1-manual@2026.12.v1#000-7e06f9c469d7",
+              1,
+              4,
+              0.45776595962999667
+            ],
+            [
+              "kb-prod-mag-case-x1-manual@2026.12.v1#003-8da4bdaf5ddd",
+              2,
+              3,
+              0.4824811881186367
+            ],
+            [
+              "kb-prod-mag-case-x1-manual@2026.12.v1#001-862f44f42c89",
+              3,
+              2,
+              0.5790448712800254
+            ],
+            [
+              "kb-prod-mag-case-x1-manual@2026.12.v1#004-6e58dd5784a3",
+              4,
+              1,
+              0.8963730754222112
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              5,
+              6,
+              0.22475333298520567
+            ],
+            [
+              "kb-prod-mag-case-x1-manual@2026.12.v1#002-d999e2544893",
+              6,
+              5,
+              0.3179754664518413
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              7,
+              9,
+              0.030220714185873798
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              8,
+              10,
+              0.002479431356701034
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+              9,
+              8,
+              0.05286696372010974
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              10,
+              7,
+              0.2095532721599183
+            ]
+          ],
+          "case_id": "M2-RAG-120",
+          "as_of": 1798761601,
+          "ms": 328,
+          "dense": [
+            "kb-prod-mag-case-x1-manual@2026.12.v1#003-8da4bdaf5ddd",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#000-7e06f9c469d7",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#001-862f44f42c89",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#002-d999e2544893",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#004-6e58dd5784a3",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f"
+          ],
+          "sparse": [
+            "kb-prod-mag-case-x1-manual@2026.12.v1#000-7e06f9c469d7",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#003-8da4bdaf5ddd",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#001-862f44f42c89",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#004-6e58dd5784a3",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-mag-case-x1-manual@2026.12.v1#002-d999e2544893"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077"
+          ],
+          "returned": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077",
+              1,
+              1,
+              0.9358774785346105
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+              2,
+              7,
+              0.02491912480255387
+            ],
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+              3,
+              5,
+              0.04983605918962636
+            ],
+            [
+              "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+              4,
+              3,
+              0.05924407908458207
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              5,
+              8,
+              0.019607494580690943
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+              6,
+              9,
+              0.005087399125299152
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              7,
+              4,
+              0.05573757967631893
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              8,
+              2,
+              0.1682921167567349
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+              9,
+              10,
+              0.0011945004235480172
+            ],
+            [
+              "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+              10,
+              6,
+              0.03447046687997052
+            ]
+          ],
+          "case_id": "M2-RAG-121",
+          "as_of": 1798761601,
+          "ms": 359,
+          "dense": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#001-a4a15040340a",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0"
+          ],
+          "sparse": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#001-9ba82735862e",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#002-361986648ea0",
+            "kb-prod-nova-x1-air-faq@2026.12.v1#003-4cefe429268d",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-prod-nova-x1-air-manual@2026.12.v1#000-66e2f3c85fc7",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a"
+          ],
+          "returned": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a",
+              1,
+              1,
+              0.9987307755236468
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#000-38fa5c4d8477",
+              2,
+              2,
+              0.46301511700889963
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#004-50336b3ae650",
+              3,
+              5,
+              0.3656943619912873
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#002-583ffa29e95e",
+              4,
+              8,
+              0.3054499319516413
+            ],
+            [
+              "kb-prod-nova-x1-pro-faq@2026.12.v1#003-f6e9d967e3f1",
+              5,
+              7,
+              0.34529092753807733
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#006-4802f0fb5fbc",
+              6,
+              6,
+              0.3620781497054716
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#003-422b9e7faf37",
+              7,
+              4,
+              0.37314004100585885
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              8,
+              3,
+              0.3831672081964617
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#001-13d4bfabdd41",
+              9,
+              9,
+              0.271961336764163
+            ],
+            [
+              "kb-prod-nova-x1-pro-faq@2026.12.v1#004-d45b8a48de41",
+              10,
+              10,
+              0.2458954402722885
+            ]
+          ],
+          "case_id": "M2-RAG-122",
+          "as_of": 1798761601,
+          "ms": 328,
+          "dense": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#003-f6e9d967e3f1",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#000-38fa5c4d8477",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#006-4802f0fb5fbc",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#004-50336b3ae650",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#004-d45b8a48de41",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#000-fa6149bbc1a0",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#003-422b9e7faf37",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#002-583ffa29e95e",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#001-485d5366ba83",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#001-13d4bfabdd41",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#002-d0a476c60ebd",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f"
+          ],
+          "sparse": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#000-38fa5c4d8477",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#002-583ffa29e95e",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#004-50336b3ae650",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#003-422b9e7faf37",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#001-13d4bfabdd41",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#007-da8381f7f98c",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#006-4802f0fb5fbc",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#003-f77081b987a1"
+          ],
+          "returned": [
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#003-f77081b987a1"
+          ],
+          "rrf_hits": 1,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": 1.0,
+          "rr": 1.0,
+          "candidates": [
+            [
+              "kb-prod-sonic-buds-2-faq@2026.12.v1#003-f77081b987a1",
+              1,
+              1,
+              0.9488706647462433
+            ],
+            [
+              "kb-prod-sonic-buds-2-manual@2026.12.v1#001-0b40c28e31ad",
+              2,
+              2,
+              0.3313571783992859
+            ],
+            [
+              "kb-prod-sonic-buds-2-manual@2026.12.v1#000-efad0561de5b",
+              3,
+              4,
+              0.3194439543445705
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+              4,
+              10,
+              0.060537818814606126
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              5,
+              9,
+              0.09469994314089741
+            ],
+            [
+              "kb-prod-sonic-buds-2-faq@2026.12.v1#000-3d3dfb584021",
+              6,
+              5,
+              0.1437173940410406
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              7,
+              3,
+              0.3203806669787257
+            ],
+            [
+              "kb-prod-sonic-buds-2-faq@2026.12.v1#002-1272340a46b5",
+              8,
+              7,
+              0.13350468996019116
+            ],
+            [
+              "kb-prod-sonic-buds-2-faq@2026.12.v1#001-613bc9161a7f",
+              9,
+              8,
+              0.11812984809026406
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              10,
+              6,
+              0.1422321829357293
+            ]
+          ],
+          "case_id": "M2-RAG-123",
+          "as_of": 1798761601,
+          "ms": 391,
+          "dense": [
+            "kb-prod-sonic-buds-2-manual@2026.12.v1#001-0b40c28e31ad",
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#003-f77081b987a1",
+            "kb-prod-sonic-buds-2-manual@2026.12.v1#000-efad0561de5b",
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#000-3d3dfb584021",
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#002-1272340a46b5",
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#001-613bc9161a7f",
+            "kb-prod-sonic-buds-2-manual@2026.12.v1#002-35bfbeffd6a6",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf"
+          ],
+          "sparse": [
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#003-f77081b987a1",
+            "kb-prod-sonic-buds-2-manual@2026.12.v1#000-efad0561de5b",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-prod-sonic-buds-2-manual@2026.12.v1#001-0b40c28e31ad",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-prod-sonic-buds-2-manual@2026.12.v1#002-35bfbeffd6a6",
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#001-613bc9161a7f",
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#000-3d3dfb584021",
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#002-1272340a46b5",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c"
+          ]
+        },
+        {
+          "required": [],
+          "returned": [],
+          "rrf_hits": 0,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": null,
+          "rr": null,
+          "candidates": [
+            [
+              "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311",
+              1,
+              2,
+              0.1775817221966271
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#002-7b690c9ffcb1",
+              2,
+              8,
+              0.039518858680648195
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#000-4e933b97a26a",
+              3,
+              1,
+              0.25312487292775343
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#003-773965f10bd4",
+              4,
+              5,
+              0.04899376810425665
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              5,
+              4,
+              0.06347075548559555
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              6,
+              10,
+              0.002334964434544007
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              7,
+              7,
+              0.04254792259683288
+            ],
+            [
+              "kb-prod-aero-book-14-manual@2026.12.v1#001-0388853288d8",
+              8,
+              3,
+              0.07880135115151288
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              9,
+              9,
+              0.003586654857530569
+            ],
+            [
+              "kb-prod-aero-book-14-faq@2026.12.v1#001-a2152dc70706",
+              10,
+              6,
+              0.047518762212769294
+            ]
+          ],
+          "case_id": "M2-RAG-124",
+          "as_of": 1798761601,
+          "ms": 375,
+          "dense": [
+            "kb-prod-aero-book-14-faq@2026.12.v1#002-7b690c9ffcb1",
+            "kb-prod-aero-book-14-faq@2026.12.v1#003-773965f10bd4",
+            "kb-prod-aero-book-14-faq@2026.12.v1#000-4e933b97a26a",
+            "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311",
+            "kb-prod-aero-book-14-manual@2026.12.v1#001-0388853288d8",
+            "kb-prod-aero-book-14-faq@2026.12.v1#001-a2152dc70706",
+            "kb-prod-aero-book-14-manual@2026.12.v1#002-ad80ff7522fd",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-prod-aero-book-14-manual@2026.12.v1#000-3271ebd82439",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c"
+          ],
+          "sparse": [
+            "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311",
+            "kb-prod-aero-book-14-faq@2026.12.v1#000-4e933b97a26a",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-prod-aero-book-14-faq@2026.12.v1#003-773965f10bd4",
+            "kb-prod-aero-book-14-faq@2026.12.v1#002-7b690c9ffcb1",
+            "kb-prod-aero-book-14-faq@2026.12.v1#001-a2152dc70706",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-aero-book-14-manual@2026.12.v1#001-0388853288d8",
+            "kb-prod-aero-book-14-manual@2026.12.v1#000-3271ebd82439",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [],
+          "returned": [],
+          "rrf_hits": 0,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": null,
+          "rr": null,
+          "candidates": [
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+              1,
+              1,
+              0.3826800507164206
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+              2,
+              3,
+              0.142784348003744
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              3,
+              6,
+              0.09731844908300624
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              4,
+              8,
+              0.0036256338814225075
+            ],
+            [
+              "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+              5,
+              2,
+              0.154352356150054
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              6,
+              4,
+              0.12662759598890455
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              7,
+              10,
+              0.0019250581150848656
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              8,
+              9,
+              0.0036070615653114313
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+              9,
+              7,
+              0.011350334420261288
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              10,
+              5,
+              0.1246886017887881
+            ]
+          ],
+          "case_id": "M2-RAG-125",
+          "as_of": 1798761601,
+          "ms": 328,
+          "dense": [
+            "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf"
+          ],
+          "sparse": [
+            "kb-prod-arc-pd-100-manual@2026.12.v1#003-26225dd71b05",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#001-d13dcfb4052b",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#000-2e822e9b87f0",
+            "kb-prod-arc-pd-100-manual@2026.12.v1#002-c4652e7181fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [],
+          "returned": [],
+          "rrf_hits": 0,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": null,
+          "rr": null,
+          "candidates": [
+            [
+              "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#000-5e0930f0f089",
+              1,
+              2,
+              0.5884345057157043
+            ],
+            [
+              "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#002-db98f567aadd",
+              2,
+              4,
+              0.2778771717351153
+            ],
+            [
+              "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#001-6d1108d5eb23",
+              3,
+              3,
+              0.5671509882006183
+            ],
+            [
+              "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#003-8e4f271ebf7e",
+              4,
+              1,
+              0.6003152241034907
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              5,
+              8,
+              0.002599709668835104
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              6,
+              9,
+              0.00201704403460895
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              7,
+              5,
+              0.14716201875641882
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+              8,
+              7,
+              0.008866705789525753
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              9,
+              10,
+              0.0014056978158282218
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              10,
+              6,
+              0.12482374530069795
+            ]
+          ],
+          "case_id": "M2-RAG-126",
+          "as_of": 1798761601,
+          "ms": 359,
+          "dense": [
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#000-5e0930f0f089",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#001-6d1108d5eb23",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#002-db98f567aadd",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#003-8e4f271ebf7e",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766"
+          ],
+          "sparse": [
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#002-db98f567aadd",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#000-5e0930f0f089",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#001-6d1108d5eb23",
+            "kb-prod-sonic-buds-2-lite-manual@2026.12.v1#003-8e4f271ebf7e",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c"
+          ]
+        },
+        {
+          "required": [],
+          "returned": [],
+          "rrf_hits": 0,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": null,
+          "rr": null,
+          "candidates": [
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#000-38fa5c4d8477",
+              1,
+              2,
+              0.3001232093941632
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#003-422b9e7faf37",
+              2,
+              1,
+              0.3650556287832827
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#002-583ffa29e95e",
+              3,
+              9,
+              0.01598544936738655
+            ],
+            [
+              "kb-prod-nova-x1-pro-faq@2026.12.v1#003-f6e9d967e3f1",
+              4,
+              3,
+              0.24481965977027614
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              5,
+              5,
+              0.10295201290209804
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a",
+              6,
+              10,
+              0.0030378247340949738
+            ],
+            [
+              "kb-prod-nova-x1-pro-faq@2026.12.v1#000-fa6149bbc1a0",
+              7,
+              4,
+              0.21345339729814705
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#006-4802f0fb5fbc",
+              8,
+              8,
+              0.016357607003043007
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#004-50336b3ae650",
+              9,
+              7,
+              0.01843233681802542
+            ],
+            [
+              "kb-prod-nova-x1-pro-manual@2026.12.v1#001-13d4bfabdd41",
+              10,
+              6,
+              0.041599124869147575
+            ]
+          ],
+          "case_id": "M2-RAG-127",
+          "as_of": 1798761601,
+          "ms": 344,
+          "dense": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#000-38fa5c4d8477",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#003-f6e9d967e3f1",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#000-fa6149bbc1a0",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#003-422b9e7faf37",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#002-d0a476c60ebd",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#006-4802f0fb5fbc",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#001-485d5366ba83",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a",
+            "kb-prod-nova-x1-pro-faq@2026.12.v1#004-d45b8a48de41",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#002-583ffa29e95e",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#001-13d4bfabdd41",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#004-50336b3ae650",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf"
+          ],
+          "sparse": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#003-422b9e7faf37",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#000-38fa5c4d8477",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#002-583ffa29e95e",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#004-50336b3ae650",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#001-13d4bfabdd41",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#007-da8381f7f98c",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#006-4802f0fb5fbc",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        },
+        {
+          "required": [],
+          "returned": [],
+          "rrf_hits": 0,
+          "forbidden": [],
+          "forbidden_candidates": [],
+          "recall": null,
+          "rr": null,
+          "candidates": [
+            [
+              "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+              1,
+              1,
+              0.48380865059567835
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+              2,
+              6,
+              0.3498478103670214
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+              3,
+              5,
+              0.35116408424538903
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+              4,
+              3,
+              0.374567271735054
+            ],
+            [
+              "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+              5,
+              7,
+              0.2625710700081155
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+              6,
+              4,
+              0.36815282223591295
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+              7,
+              8,
+              0.009690862751203233
+            ],
+            [
+              "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+              8,
+              2,
+              0.38121936132283596
+            ]
+          ],
+          "case_id": "M2-RAG-128",
+          "as_of": 1798761601,
+          "ms": 297,
+          "dense": [
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb"
+          ],
+          "sparse": [
+            "kb-policy-return-exchange@2026.12.v2#000-f2ee7680ea0f",
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf",
+            "kb-policy-return-exchange@2026.12.v2#001-aa06a5f3bb98",
+            "kb-policy-return-exchange@2026.12.v2#004-5ff644cf3766",
+            "kb-policy-return-exchange@2026.12.v2#005-c5f074ec68fb",
+            "kb-policy-return-exchange@2026.12.v2#002-8f108318b5b0",
+            "kb-policy-return-exchange@2026.12.v2#003-f59f22fd590c",
+            "kb-policy-price-protection-invoice@2026.12.v1#001-18b1e82ece2b"
+          ]
+        }
+      ],
+      "agent": [
+        {
+          "case_id": "M2-RAG-004",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "omitted",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf"
+          ],
+          "cited": [
+            "kb-policy-price-protection-invoice@2026.12.v1#000-442ac8d63ebf"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 2984
+        },
+        {
+          "case_id": "M2-RAG-009",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6"
+          ],
+          "cited": [
+            "kb-prod-aero-book-16-faq@2026.12.v1#002-4b2d898b6ee6"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 3937
+        },
+        {
+          "case_id": "M2-RAG-010",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "normalized",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-nova-x1-air-faq@2026.12.v1#000-9b2558db14eb"
+          ],
+          "cited": [],
+          "flags": [
+            "ungrounded_step_removed",
+            "degraded_to_no_evidence"
+          ],
+          "passed": false,
+          "ms": 4109
+        },
+        {
+          "case_id": "M2-RAG-013",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba"
+          ],
+          "cited": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#002-876e29c6efba"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 4453
+        },
+        {
+          "case_id": "M2-RAG-014",
+          "intent": "presales",
+          "outcome": "no_result",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": "no_evidence",
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 2094
+        },
+        {
+          "case_id": "M2-CAT-003",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "get_product_by_query",
+          "expected_tool": "get_product_by_query",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": null,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 1953
+        },
+        {
+          "case_id": "M2-CAT-008",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "compare_products",
+          "expected_tool": "compare_products",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": null,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 2859
+        },
+        {
+          "case_id": "M2-CAT-010",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "check_sku_stock",
+          "expected_tool": "check_sku_stock",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": null,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 2500
+        },
+        {
+          "case_id": "M2-CAT-014",
+          "intent": "presales",
+          "outcome": "clarify",
+          "tool": "get_product_by_query",
+          "expected_tool": "get_product_by_query",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": null,
+          "tool_error": "ambiguous_product_query",
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 1782
+        },
+        {
+          "case_id": "M2-RAG-117",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311"
+          ],
+          "cited": [
+            "kb-prod-aero-book-14-manual@2026.12.v1#003-c38162292311"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 3531
+        },
+        {
+          "case_id": "M2-RAG-118",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a"
+          ],
+          "cited": [
+            "kb-prod-aero-book-16-manual@2026.12.v1#003-e034a84e8c1a"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 3625
+        },
+        {
+          "case_id": "M2-RAG-119",
+          "intent": "presales",
+          "outcome": "no_result",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": "no_evidence",
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": false,
+          "ms": 2359
+        },
+        {
+          "case_id": "M2-RAG-120",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-mag-case-x1-manual@2026.12.v1#004-6e58dd5784a3"
+          ],
+          "cited": [
+            "kb-prod-mag-case-x1-manual@2026.12.v1#004-6e58dd5784a3"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 3875
+        },
+        {
+          "case_id": "M2-RAG-121",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077"
+          ],
+          "cited": [
+            "kb-prod-nova-x1-air-manual@2026.12.v1#003-ea3edc58b077"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 3594
+        },
+        {
+          "case_id": "M2-RAG-122",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a"
+          ],
+          "cited": [
+            "kb-prod-nova-x1-pro-manual@2026.12.v1#005-27e7426b172a"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 4625
+        },
+        {
+          "case_id": "M2-RAG-123",
+          "intent": "presales",
+          "outcome": "found",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": null,
+          "abstained": false,
+          "citation_metadata_valid": true,
+          "returned": [
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#003-f77081b987a1"
+          ],
+          "cited": [
+            "kb-prod-sonic-buds-2-faq@2026.12.v1#003-f77081b987a1"
+          ],
+          "flags": [],
+          "passed": true,
+          "ms": 4063
+        },
+        {
+          "case_id": "M2-RAG-124",
+          "intent": "presales",
+          "outcome": "no_result",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": "no_evidence",
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 2438
+        },
+        {
+          "case_id": "M2-RAG-125",
+          "intent": "presales",
+          "outcome": "no_result",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": "no_evidence",
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 2265
+        },
+        {
+          "case_id": "M2-RAG-126",
+          "intent": "presales",
+          "outcome": "no_result",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": "no_evidence",
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 2140
+        },
+        {
+          "case_id": "M2-RAG-127",
+          "intent": "presales",
+          "outcome": "no_result",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "exact",
+          "query_rewritten": true,
+          "tool_error": "no_evidence",
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 2187
+        },
+        {
+          "case_id": "M2-RAG-128",
+          "intent": "presales",
+          "outcome": "no_result",
+          "tool": "search_knowledge_base",
+          "expected_tool": "search_knowledge_base",
+          "tool_match": true,
+          "argument_status": "omitted",
+          "query_rewritten": true,
+          "tool_error": "no_evidence",
+          "abstained": true,
+          "citation_metadata_valid": true,
+          "returned": [],
+          "cited": [],
+          "flags": [],
+          "passed": true,
+          "ms": 1969
+        }
+      ],
+      "summary": {
+        "checkpoints": 17,
+        "answerable": 11,
+        "dense_recall_at_15": 1.0,
+        "sparse_recall_at_15": 1.0,
+        "rrf_recall_at_10": 1.0,
+        "recall_at_4": 0.9090909090909091,
+        "mrr_at_4": 0.9090909090909091,
+        "negative": 6,
+        "correct_abstentions": 6,
+        "forbidden_hits": 0,
+        "agent_cases": 21,
+        "presales_routes": 21,
+        "tool_matches": 21,
+        "passed": 19,
+        "p95_graph_ms": 4453
+      }
+    }
+  ]
+}

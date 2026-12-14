@@ -132,8 +132,8 @@ jobs:
           asyncio.run(main())
           PY
 
-      - name: Run pytest (unit, smoke, and PostgreSQL integration)
-        run: uv run pytest -v
+      - name: Run full pytest and score M2 from the same execution
+        run: uv run python -m pytest -v -p evals.runners.m2_suite
 
       - name: Run M1 offline deterministic evals
-        run: uv run python evals/run_eval.py --suite all
+        run: uv run python evals/run_eval.py --suite m1

@@ -14,6 +14,7 @@
 | `v1.1` | 依据两轮独立架构评审完成系统性修订：**P0** 修复 SSE 与 Output Guardrail 时序冲突（风险分级输出）、LangGraph Interrupt 并发访问与审批防篡改/恢复补偿机制、数据库 `order_items`/明细级 `is_activated`/售后双层幂等与 PG CI 约束、Demo 服务端签发签名 Token 鉴权；**P1** 锁定 Streamlit 前端与 Qdrant Native Sparse (`Modifier.IDF`) + RRF 方案、补充高频退款风控、安全误拦截率（FPR）、话题切换焦点栈与业务流分离、知识库版本/有效期管理、聊天记录与审批审计表、售后 8 态与非真实打款边界、User Context Snapshot 命名、Langfuse PII 脱敏中间件及完整评测指标分工；**P2** 补充关键架构决策权衡（Rejected Alternatives）。 |
 | `v1.2` | 针对生产级可靠性、事务一致性、RAG 确定性与垂直切片交付完成深度架构修订：**A. LangGraph 并发与可靠性**——拆分 HITL 为 `create_approval_node` / `wait_approval_node` / `revalidate_and_execute_node` 三节点彻底隔离 `interrupt()` 重放副作用、补齐审批恢复 PostgreSQL 原子租约认领/Fencing Token/崩溃对账/重试耗尽与技术告警分离机制、新增 `thread_execution_leases` 解决同 `thread_id` 跨进程竞态；**B. 业务正确性与事务边界**——锁定“先预检确认 -> 再重查新鲜数据与权威 `RiskEngine` 评估”的售后主序，显式声明 PostgreSQL 事务边界及与 Checkpoint 的非分布式原子故障窗口；**C. RAG 确定性**——严禁内置 `hash()` 并锁定 `zlib.crc32` 跨进程确定性稀疏编码器与版本约束、锁定默认 Dense Embedding/Rerank Provider（SiliconFlow `BAAI/bge-m3` 1024 维 + `BAAI/bge-reranker-v2-m3`）并明确向量空间隔离与 Open Decision；**D. 分级输出与延迟度量**——将输出风险细化为内容与断言矩阵、补齐细粒度 SSE `status` 阶段与 TTFS/TTFT/Buffering Overhead 指标；**E. 工程与里程碑**——拆分独立安全对抗集与负样本集并补充 FPR 统计严谨性、扩展 PII 脱敏至全链路日志与异常路径、将最小 Tier 1 PG CI 前置至 M1 并重构 M1 为“认证+会话+订单查询”垂直切片与渐进迁移策略。 |
 | `v1.3` | 开发基线。明确查单请求去重、断线重试、租约失效和数据脱敏边界。补齐改址确认、知识生效时间、明细可退权益与风险决策。修正售后建单顺序，定义审批过期、撤回、重试耗尽及崩溃后的处理。补充 M1 验收用例并统一评测门槛。 |
+| `v1.3` M2 模型选型更新 | 统一使用阿里云百炼。Agent 仅使用一个 LLM，向量化和精排分别使用专用模型。当前配置以 §2.3、§4.2 为准，旧索引须隔离重建。 |
 
 > **适用范围**　MVP 只使用合成的演示账号、订单和地址。下文的售后期限、阈值与例外处理均为演示商店的业务约定，可通过版本化配置调整。每个里程碑仅启用当期表和服务，增量边界见 §5.1 和 §10。
 
@@ -51,7 +52,7 @@ flowchart TD
     API -->|"Input Guardrail 输入检测"| Graph["LangGraph Agent 编排引擎"]
 
     subgraph Orchestration["LangGraph 状态图与领域子图"]
-        Router["Stateful Router & 话题焦点管理器 (轻量模型)"]
+        Router["Stateful Router & 话题焦点管理器 (qwen3.7-flash)"]
         Presales["售前咨询 Sub-Agent (Hybrid RAG + 商品库)"]
         Order["订单履约 Sub-Agent (查单 / 物流 / 顾客确认改地址)"]
         AfterSales["售后服务 Sub-Agent (预检确认 -> create_approval / wait_approval / revalidate_and_execute)"]
@@ -66,7 +67,7 @@ flowchart TD
     Orchestration -->|"按响应内容与断言分级: 固定模板可分块 / 自由文本和业务断言先缓冲校验"| OutGuard["Output Guardrail & 事实/引用一致性校验"]
     OutGuard -->|"每轮只选 token 或 safe_response 一种正文事件"| API
 
-    Presales --> RAG["Qdrant Native Hybrid RAG (SiliconFlow Dense + Sparse IDF CRC32 + RRF + Rerank)"]
+    Presales --> RAG["Qdrant Native Hybrid RAG (Qwen Dense + Sparse IDF CRC32 + RRF + Qwen Rerank)"]
     AfterSales --> RAG
     Presales --> Svc["Service & SQLAlchemy 2.x Repository 层"]
     Order --> Svc
@@ -85,13 +86,27 @@ flowchart TD
 | 模块 | 选型方案 | 选型理由 | 放弃的备选方案与工程权衡（Rejected Alternatives） |
 | :--- | :--- | :--- | :--- |
 | **Agent 编排** | `langgraph` + `AsyncPostgresSaver` | 原生支持有向循环状态图、异步持久化 Checkpoint 及 `interrupt()` / `Command(resume=...)` HITL 中断恢复；通过三节点拆分隔离重放副作用 | **放弃纯 Prompt 控制审批 / 额外重型工作流框架**：纯 Prompt 无法保证高危退款必须经过确定性拦截与持久化恢复；引入 Temporal/Prefect 等独立工作流引擎会显著增加运维与状态同步复杂度。 |
-| **Agent 拓扑** | `Stateful Router` + 3 个领域专职 Sub-Agent + 独立 `Handoff` 节点 | 前置轻量模型做确定性意图路由与焦点栈管理，领域子 Agent 工具集与 Prompt 强隔离，兼顾低延迟、高可控与低 Token 消耗 | **放弃 Supervisor Agent 自由多轮调度**：Supervisor 每次子任务往返均需大语言模型二次决策，首字延迟与 Token 成本倍增，且客服路径边界不如确定性 Stateful Router 可控。 |
-| **LLM 接入与路由** | OpenAI 兼容协议 + 大小模型分级路由（默认适配 DeepSeek / Qwen，配置可切换 OpenAI） | 路由、输入护栏与历史摘要走轻量快速模型降本提速；工具编排与复杂售后推理走主力强模型 | **放弃单一模型走全流程或纯本地推理**：单一强模型路由延迟与成本高；纯本地 Ollama 推理受限于显存且复杂 Function Calling 稳定性不足。 |
-| **向量与 Hybrid RAG** | `Qdrant`（Native Dense + Native Sparse `Modifier.IDF` + `zlib.crc32` 确定性分词哈希 + `query_points` RRF）+ 统一 Payload Filter + 默认 `SiliconFlow` Dense Embedding（`BAAI/bge-m3`, 1024d）与 Rerank（`BAAI/bge-reranker-v2-m3`） | 单次数据库往返完成 Dense + Sparse 双路召回与 RRF 融合，统一执行版本/有效期/型号元数据过滤，跨进程确定性编码零漂移，零内存索引重建隐患 | **放弃 Milvus / Elasticsearch / `rank-bm25` 内存索引 / 外部 Sparse Embedding API**：Milvus 组件过重；ES 增加额外集群运维；`rank-bm25` 存在重启重建与多进程不一致；不强绑定特定厂商私有 Sparse API。 |
+| **Agent 拓扑** | `Stateful Router` + 3 个领域专职 Sub-Agent + 独立 `Handoff` 节点 | Router 结合模型意图和确定性规则管理话题焦点，领域子 Agent 工具集与 Prompt 强隔离，兼顾低延迟、高可控与低 Token 消耗 | **放弃 Supervisor Agent 自由多轮调度**：Supervisor 每次子任务往返均需大语言模型二次决策，首字延迟与 Token 成本倍增，且客服路径边界不如确定性 Stateful Router 可控。 |
+| **LLM 接入与路由** | 阿里云百炼 `qwen3.7-flash`，使用 OpenAI 兼容 Chat Completions 接口 | 路由、摘要和领域子 Agent 复用同一模型，按节点隔离 Prompt、上下文和工具权限 | 不做大小模型切换或跨供应商自动回退。按 §8.2 评估任务成功率、延迟和成本。 |
+| **向量与 Hybrid RAG** | 百炼文本向量与精排模型（§4.2）+ Qdrant Native Hybrid RAG | 统一版本、时效和型号过滤，单次 `query_points` 完成双路召回及 RRF 融合 | 本地 `zlib.crc32` 稀疏编码配合 Qdrant `Modifier.IDF`，无需外部稀疏向量服务。 |
 | **关系型存储与并发互斥** | `PostgreSQL` + `SQLAlchemy 2.x (Async)` + `Alembic` + `Repository + Service` 分层 + 表级跨进程租约（`thread_execution_leases` & 审批恢复租约） | 原生支持 `JSONB`、Partial Unique Index、原子条件更新与 Fencing Token 租约互斥，与 `AsyncPostgresSaver` 共用底座且兼容异步连接池 | **放弃 SQLite / Redis / Celery / PostgreSQL Advisory Lock 长事务锁**：SQLite 无法等价验证 PG 专属特性；MVP 并发规模下无需引入 Redis/Celery 双状态源；LLM 推理耗时数秒至数十秒，事务级 Advisory Lock 会长期占用 DB 连接与 MVCC，会话级 Advisory Lock 在连接池复用下存在锁泄漏风险。 |
 | **API 与前端** | `FastAPI`（独立后端，SSE 分级输出 + REST）+ `Streamlit`（独立双视角前端） | 职责分离清晰；Streamlit 原生擅长双视角 Demo（顾客对话窗 + 审核员审批/工单台）、结构化表格、路由轨迹与 RAG 引用折叠展示 | **放弃 Chainlit 与重型 React/Next.js 前端**：Chainlit 偏单一聊天窗范式，构建多 Tab 审核员运营审批台灵活性不及 Streamlit；独立 React 前端会分散 Agent 核心工程精力。 |
 | **可观测与审计** | 统一 `PII Masking` 管道 + `Langfuse` + `structlog`（技术追踪）+ PostgreSQL `audit_logs`（业务审计） | 全链路记录节点耗时、缓冲开销、检索片段、Token 与成本，全路径日志与异常追踪统一脱敏，业务审计单独落库，应用角色仅可追加 | **放弃 LangSmith 强绑定或以追踪平台替代审计库**：Langfuse 开源可自托管且协议中立；外部追踪平台不得承担企业业务合规审计职责。 |
 | **评测与 CI/CD** | `pytest` + 核心回归集 + 独立安全对抗/负样本集 + `GitHub Actions`（M1 起步挂载 PostgreSQL Container） | 从 M1 起每次 PR 在真实 PG 上运行确定性门禁（零 LLM 费用）；M4 起 Tier 2 跑真实全量评测并回传 Langfuse 对比基线 | **放弃将 CI 推迟至 M4、每次 PR 跑真实 LLM 或用 SQLite 跑 CI**：推迟 CI 会积累集成债务；每次 PR 调真实 LLM 慢且贵；SQLite 跑 CI 会掩盖 PG 专属索引与并发缺陷。 |
+
+### 2.3 M2 模型选型与联调基线
+
+Agent 与知识检索统一使用阿里云百炼（DashScope）。只有对话模型参与业务编排。向量化和精排各自使用专用接口，不参与生成回答。
+
+| 用途 | 唯一模型标识 | 职责 |
+| :--- | :--- | :--- |
+| 对话与工具编排 | [`qwen3.7-flash`](https://help.aliyun.com/zh/model-studio/qwen3-7-flash) | 意图路由、输入护栏辅助判断、滚动摘要、转人工摘要、售前、订单履约和售后。 |
+| Dense Embedding | [`qwen3.7-text-embedding-flash`](https://help.aliyun.com/zh/model-studio/text-embedding-synchronous-api) | 离线知识入库与在线查询共用 1024 维稠密向量空间。 |
+| Rerank | [`qwen3.7-text-rerank`](https://help.aliyun.com/zh/model-studio/text-rerank-api) | 对 Qdrant 融合召回的候选片段评分，保留原始索引以便追溯证据。 |
+
+- **单一 LLM**　[配置模板](../.env.example) 保留客户端已有的 `LLM_FAST_MODEL` 与 `LLM_MAIN_MODEL`，两者均设为 `qwen3.7-flash`。`fast` 和 `main` 仅标记调用用途。各节点仍按 §3.3 隔离工具，归属、金额、确认、风控和写入由服务端裁决。
+- **服务端配置**　模板使用北京地域的[百炼 OpenAI 兼容端点](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope)。使用同一地域、具有三项模型访问权限的百炼密钥，通过 `LLM_API_KEY` 注入。对话与向量接口使用 `/compatible-mode/v1`，精排路径单独配置，见 §4.2。
+- **日常客服**　通过 OpenAI Python SDK 调用对话模型时显式传入 `extra_body={"enable_thinking": False}` 关闭[思考模式](https://help.aliyun.com/zh/model-studio/deep-thinking)。真实联调需核对路由 JSON、工具选择、参数校验和引用溯源。
 
 ---
 
@@ -190,13 +205,13 @@ stateDiagram-v2
 
 > 输出前先按 §6.1 确认是否为已审核的固定模板。自由生成内容、工具返回的业务事实、引用与承诺必须完整缓冲校验。
 
-| 节点 / 子 Agent | 使用模型级别 | 允许访问的工具（强隔离） | 核心职责 |
+| 节点 / 子 Agent | 模型与执行方式 | 允许访问的工具（强隔离） | 核心职责 |
 | :--- | :--- | :--- | :--- |
-| **Input Guardrail & Stateful Router** | 轻量快速模型 + 确定性规则 | 无业务写工具 | 注入/越狱拦截、敏感词过滤、情绪分级、意图识别与对话焦点栈管理 |
-| **售前咨询 Sub-Agent** | 主力模型（纯通用闲聊/概念问答可降级轻量模型） | `search_knowledge_base`, `get_product_by_query`, `compare_products`, `check_sku_stock` | 商品规格查询、跨型号对比、实时库存查询、产品手册与故障排查问答（含引用溯源） |
-| **订单履约 Sub-Agent** | 主力模型 | `list_user_orders`, `get_order_detail`, `get_shipment_tracking`, `prepare_address_change_confirmation`, `execute_address_change` | 查单、查物流、校验未发货状态并经 `user_confirmations` 顾客二次确认后修改收货地址 |
-| **售后服务 Sub-Agent** | 主力模型 + 三节点确定性编排 | `get_order_detail`, `check_item_after_sales_eligibility`（预检）, `search_policy_docs`, `prepare_after_sales_confirmation`（生成稳定 `action_id`）, `prepare_after_sales_cancel_confirmation`、`execute_after_sales_cancel`，以及受控三节点 `create_approval_node` / `wait_approval_node` / `revalidate_and_execute_node` | 预检明细资格与预估退款 -> 顾客二次确认 -> 重查最新订单与权威 `RiskEngine` -> 幂等建单与审核员审批流转，按工单号办理待审撤回 |
-| **独立人工转接节点（Handoff）** | 轻量快速模型 | `create_handoff_ticket` | 情绪安抚、提取结构化交接摘要落库并返回明确工单编号 |
+| **Input Guardrail & Stateful Router** | `qwen3.7-flash` + 确定性规则 | 无业务写工具 | 注入/越狱拦截、敏感词过滤、情绪分级、意图识别与对话焦点栈管理 |
+| **售前咨询 Sub-Agent** | `qwen3.7-flash` | `search_knowledge_base`, `get_product_by_query`, `compare_products`, `check_sku_stock` | 商品规格查询、跨型号对比、实时库存查询、产品手册与故障排查问答（含引用溯源） |
+| **订单履约 Sub-Agent** | `qwen3.7-flash` | `list_user_orders`, `get_order_detail`, `get_shipment_tracking`, `prepare_address_change_confirmation`, `execute_address_change` | 查单、查物流、校验未发货状态并经 `user_confirmations` 顾客二次确认后修改收货地址 |
+| **售后服务 Sub-Agent** | `qwen3.7-flash` + 三节点确定性编排 | `get_order_detail`, `check_item_after_sales_eligibility`（预检）, `search_policy_docs`, `prepare_after_sales_confirmation`（生成稳定 `action_id`）, `prepare_after_sales_cancel_confirmation`、`execute_after_sales_cancel`，以及受控三节点 `create_approval_node` / `wait_approval_node` / `revalidate_and_execute_node` | 预检明细资格与预估退款 -> 顾客二次确认 -> 重查最新订单与权威 `RiskEngine` -> 幂等建单与审核员审批流转，按工单号办理待审撤回 |
+| **独立人工转接节点（Handoff）** | `qwen3.7-flash` | `create_handoff_ticket` | 情绪安抚、提取结构化交接摘要落库并返回明确工单编号 |
 
 ---
 
@@ -224,19 +239,20 @@ stateDiagram-v2
 ### 4.2 检索与重排流水线（Qdrant Native Hybrid + 确定性稀疏编码）
 
 #### Embedding & Rerank Provider 锁定与向量空间隔离（C2）
-- **MVP 明确默认 Provider 与模型规格**：
-  - **默认 Dense Embedding Provider**：`SiliconFlow`（OpenAI 兼容接口 `POST /v1/embeddings`），模型标识符 **`BAAI/bge-m3`**，固定输出维度 **`1024`**（Cosine 距离，最大上下文 `8,192 tokens`，仅使用 Dense 输出）。
-  - **默认 Rerank Provider**：`SiliconFlow`（接口 `POST /v1/rerank`），模型标识符 **`BAAI/bge-reranker-v2-m3`**。
-  - **继续锁定 Qdrant Native Sparse + Native IDF + Native RRF**：不依赖、不重新引入外部云端 Sparse Embedding API。
-- **可选适配器与向量空间隔离约束**：
-  - 保留 `DenseEmbeddingProvider` 与 `RerankProvider` 统一抽象层，其他厂商（如阿里云 DashScope OpenAI 兼容 `text-embedding-v3`，默认 1024 维，支持 1024/768/512）仅作为**可选适配器**，启用前需单独验证 API 兼容性与配额。
-  - **严禁跨模型混写同一 Collection**：即使不同模型输出维度同为 `1024`（如 `BAAI/bge-m3` 与 `text-embedding-v3`），其向量语义空间互不兼容。Qdrant Collection 标识与配置元数据必须显式绑定 `(embedding_provider, embedding_model, vector_dim, sparse_encoder_version)`，变更模型或维度时必须新建 Collection 并全量重建索引。
-- **M2 接入检查**：如最终开发/CI 环境仅配置阿里云 DashScope 账号而未开通 SiliconFlow，则在核验协议和配额后可显式切换为 DashScope `text-embedding-v3`（1024 维）并核实 DashScope 对应 Rerank API 协议与计费，且相应更新 Collection 绑定元数据。
+- **接口约定**　`EMBEDDING_PROVIDER`、`RERANK_PROVIDER` 均为 `dashscope`。下表为北京地域[业务空间专属域名](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope) `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com` 下的请求路径。
+
+  | 接口 | HTTP 路径 | 请求与校验 |
+  | :--- | :--- | :--- |
+  | [文本向量](https://help.aliyun.com/zh/model-studio/text-embedding-synchronous-api) | `POST /compatible-mode/v1/embeddings` | `qwen3.7-text-embedding-flash` 每批最多 20 条，单条最多 128,000 Tokens。采用默认 1024 维 Dense 输出，按 `data[].index` 对齐输入，校验数量、维度和有限值。 |
+  | [文本精排](https://help.aliyun.com/zh/model-studio/text-rerank-api) | `POST /compatible-api/v1/reranks` | `qwen3.7-text-rerank` 使用扁平请求体，`model`、`query`、`documents`、`top_n` 同级。按 `results[].index` 回查候选，取 `relevance_score`。重复、越界索引或无效分数按技术失败处理。 |
+
+- **向量空间隔离**　Collection 标识与配置元数据绑定 `(embedding_provider, embedding_model, vector_dim, sparse_encoder_version)`。即使同为 1024 维，也严禁将新模型向量写入旧集合。变更绑定时新建 Collection，全量重建、验证后再切换读写。保留旧集合及对应配置供回退。
+- **精排标定**　更换精排模型后，旧分数与阈值不能直接沿用。M2 用新模型的真实分数重新初标。Tier 1 只用固定向量、Mock 精排和 Mock LLM。生产评估另核实地域、配额、限流、可用性与 P95 延迟。
 
 #### 检索、确定性稀疏编码与精排流水线（C1）
 1. **文档切分（Chunking）**：按 Markdown 标题层级（`H1/H2/H3`）做语义分块（目标 400–600 tokens，Overlap 60 tokens），注入 4.1 定义的全部 Payload 元数据。
 2. **双向量索引构建（持久化于同一 Qdrant Collection）**：
-   - **Dense Vector（`dense`）**：调用默认 Dense Embedding Provider（`BAAI/bge-m3`, `1024` 维, Cosine）。
+   - **Dense Vector（`dense`）**　使用 §2.3 指定的文本向量模型，固定 1024 维，采用 Cosine 距离。
    - **Sparse Vector（`sparse_bm25`）与确定性跨进程哈希约束**：
      - Qdrant Collection 配置 `SparseVectorParams(modifier=models.Modifier.IDF)`，由 Qdrant 服务端动态计算并维护 IDF。
      - **严禁使用 Python 内置 `hash()`**（如 `hash(token) % (2**32)`），因其受进程级 `PYTHONHASHSEED` 随机化影响，必然导致跨进程或重启后索引失效。
@@ -251,7 +267,7 @@ stateDiagram-v2
 4. **单次往返双路召回与原生 RRF 融合**：
    - 调用 Qdrant Universal Query API（`client.query_points`），通过 `prefetch=[Prefetch(using="dense", limit=15, filter=...), Prefetch(using="sparse_bm25", limit=15, filter=...)]` 并发召回，并由 `query=FusionQuery(fusion=Fusion.RRF)` 融合取 Top-10。
 5. **云端 Rerank 精排与阈值管理**：
-   - 调用 `BAAI/bge-reranker-v2-m3` 对 Top-10 精排，取 `score >= settings.RAG_RERANK_SCORE_THRESHOLD` 的 Top-4 片段注入 Prompt。
+   - 调用 `qwen3.7-text-rerank` 对 Top-10 精排，取 `score >= settings.RAG_RERANK_SCORE_THRESHOLD` 的 Top-4 片段注入 Prompt。
    - **阈值标定约束**：`RAG_RERANK_SCORE_THRESHOLD` 不写死为固定生产标准，在 M2 基于 RAG 测试子集初标并在 M4 全量回归中复核配置。
 6. **防幻觉与引用溯源**：
    - 精排后无满足阈值片段时，强制返回“当前有效知识库中未检索到明确依据”，引导查库或转人工，严禁编造参数、排查步骤或售后条款。
@@ -559,7 +575,7 @@ erDiagram
    - 仅演示处理任务可以将 `processing` 条件更新为 `completed` 或 `failed`，按工单号幂等追加审计。MVP 由测试或演示命令显式触发，聊天模型无此权限。`completed` 表示模拟处理完成。
    - **资金语义红线**：`approved` 仅代表“售后/退款申请已获批准”，**绝不等于真实资金已到账**。由于 MVP 不对接真实支付渠道，严禁 Agent 宣称真实资金已退回到账，仅允许说明“退款申请已获批并进入模拟退款处理队列（状态：`processing`）”。
 5. **上下文压缩与 User Context Snapshot**：
-   - 图内历史超过 12 轮时，由轻量模型生成滚动摘要压缩早期消息。
+   - 图内历史超过 12 轮时，由 `qwen3.7-flash` 生成滚动摘要压缩早期消息。
    - 按 §3.1 的分阶段字段构建只读摘要。图中不保存完整履约地址，聊天与日志的字段边界见 §8.1。
 
 ### 5.3 核心写操作幂等性与安全约束
@@ -585,7 +601,7 @@ erDiagram
 
 ### 6.1 分层安全护栏与响应内容风险矩阵（D1）
 
-1. **输入护栏（Pre-Graph，确定性规则 + 轻量模型协同）**：
+1. **输入护栏（Pre-Graph，确定性规则与 `qwen3.7-flash` 协同）**
    - **Prompt 注入与越狱拦截**：检测覆盖指令、索取 System Prompt、伪造管理员/审核员身份、诱导跳过审批或越权查他人订单等模式。
    - **越界与恶意请求拦截**：拦截违法违规内容与恶意刷接口行为，同时通过独立负样本集控制正常业务表达的误拦截率（`FPR <= 5%`）。
 2. **确定性售后流程与业务风控引擎（B1，`RiskEngine` 纯 Python 规则 + PostgreSQL 实时查询）**：
@@ -889,6 +905,8 @@ sequenceDiagram
 | **⑤ 多轮话题切换恢复率** | `Topic Switch & Recovery Rate`、`Loop Rate`（死循环率）、业务单据误删率 | 构造“售后/改地址中途插问售前 -> 回归 / 连续 2 轮未回归 / 主动放弃”多轮脚本，**确定性断言** `suspended_flows` 压栈/弹出/释放、`max_hops` 未超限及 DB 业务单不被误删 + Judge 辅核插叙回答质量 | `Recovery >= 0.85`；`Loop Rate = 0%`；业务单误删率 `= 0%` |
 | **性能、缓冲开销与成本横切指标（全集采集）** | `TTFS`、`TTFT`、`LLM Generation Latency`、`Guardrail Latency`、`Buffering Overhead`、`P50 Latency`、`P95 Latency`、`Token Usage`、`Cost per Successful Task`、`LLM Calls per Task` | 由评测 Runner 与 Langfuse Trace **确定性统计**汇总，M4 显式量化全量缓冲与护栏校验延迟代价 | M4 建立基线，P95 与单次成功任务成本相对退化 > 15% 阻止发布 |
 
+真实模型评测按同一批任务计算 `Cost per Successful Task`。分子计入所有成功、失败及重试产生的 LLM、在线 Embedding 和 Rerank 费用，分母为成功完成的业务任务数。成功数为零时报告“无成功任务”，不记零成本。知识库批量建索引费用单列。记录三个模型的实际版本、调用量、缓存命中量、思考模式与计价日期，按当日[百炼适用费率](https://help.aliyun.com/zh/model-studio/model-pricing)核算，Mock 结果仅用于工程回归。
+
 ### 8.3 分层 CI/CD 回归测试机制（M1 起步，GitHub Actions）
 
 避免每次 PR 消耗真实 LLM 费用与引入非确定性抖动，同时自 **M1** 起保证 PostgreSQL 专属能力的真实回归：
@@ -959,7 +977,7 @@ ecommerce-customer-agent/
 | 里程碑 | 增量数据库表 | 高阶交付目标 | 验收标准（Definition of Done） |
 | :--- | :--- | :--- | :--- |
 | **M1：订单查询垂直切片与 Tier 1 PostgreSQL CI** | `users`, `products`, `product_skus`, `orders`, `order_items`, `conversations`, `messages`, `thread_execution_leases`, `audit_logs` + `AsyncPostgresSaver` 表 | 跑通首个端到端业务闭环：**Demo Token 签发 -> FastAPI 验签 -> 创建会话 -> `thread_execution_leases` 互斥 -> LangGraph `Stateful Router` -> `Order Query Agent` -> `get_order_detail` -> PostgreSQL Repository -> 权威订单事实 -> LLM 组织说明与服务端渲染关键字段 -> 事实、权限校验与幂等回复**；落地全路径 PII 脱敏（`structlog` + HTTP + 异常路径）；建立最小 Tier 1 GitHub Actions（PostgreSQL Container + Ruff + Alembic + pytest）；定义 `evals/datasets/` Schema 与路由/越权种子集（~8 条） | 通过 §10.1 的全部场景，覆盖正常查单、不存在订单、跨用户越权查单拦截、**模型工具入参伪造 `user_id` 拦截**；同 `thread_id` 并发冲突返回 `409`；正常与异常日志无明文 PII/Token 泄漏；真实 PostgreSQL 集成测试、Mock LLM 图测试与 PR Tier 1 CI 全绿 |
-| **M2：Qdrant Native Hybrid RAG 售前与完整订单履约** | 增量迁移：`shipments`, `user_confirmations` | 构建 3C 产品手册与带版本/有效期的政策库；落地 Qdrant Native Dense（SiliconFlow `BAAI/bge-m3` 1024d）+ Native Sparse（`Modifier.IDF` + `zlib.crc32` 确定性跨进程编码器）+ `query_points` RRF + 统一过滤 + `BAAI/bge-reranker-v2-m3`；交付售前 Sub-Agent、完整物流查询、顾客二次确认改地址与不依赖 M3 表的 `User Context Snapshot`；增量补齐 RAG 与售前/订单测试集并初标 `RAG_RERANK_SCORE_THRESHOLD` | 不同 `PYTHONHASHSEED` 子进程稀疏编码完全一致；草稿、未来、过期及不匹配型号文档被过滤，切换时刻只命中新版；跨型号参数对比与带引用故障排查通过校验；未发货改地址需经顾客二次确认并重查状态后生效，已发货确定性拒绝；Tier 1 CI 持续全绿 |
+| **M2：Qdrant Native Hybrid RAG 售前与完整订单履约** | 增量迁移：`shipments`, `user_confirmations` | 构建 3C 产品手册与带版本/有效期的政策库；落地 Qdrant Native Dense（百炼 `qwen3.7-text-embedding-flash` 1024 维）+ Native Sparse（`Modifier.IDF` + `zlib.crc32` 确定性跨进程编码器）+ `query_points` RRF + 统一过滤 + `qwen3.7-text-rerank`；交付售前 Sub-Agent、完整物流查询、顾客二次确认改地址与不依赖 M3 表的 `User Context Snapshot`；增量补齐 RAG 与售前/订单测试集并初标 `RAG_RERANK_SCORE_THRESHOLD` | 不同 `PYTHONHASHSEED` 子进程稀疏编码完全一致；草稿、未来、过期及不匹配型号文档被过滤，切换时刻只命中新版；跨型号参数对比与带引用故障排查通过校验；未发货改地址需经顾客二次确认并重查状态后生效，已发货确定性拒绝；Tier 1 CI 持续全绿 |
 | **M3：明细级售后风控、三节点 HITL 与多轮话题切换** | 增量迁移：`after_sales_tickets`（含 Partial Unique Index）, `risk_assessments`, `approval_requests`（含恢复租约与 Fencing）, `approval_decisions`, `handoff_tickets` | 落地“先预检确认 -> 确认后重查实时数据 + 权威 `RiskEngine`（含 `refund_requests_30d` 组合规则）”售后主序；落地 `create_approval_node` / `wait_approval_node` / `revalidate_and_execute_node` 三节点隔离、审批原子更新、`ApprovalRecoveryService` 租约认领/崩溃对账/重试耗尽技术告警分离；落地按内容断言分级的 Output Guardrail 矩阵、`suspended_flows` 焦点栈与独立 `Handoff` 节点；增量补齐安全对抗/负样本、HITL 与话题切换测试集 | 重放 `wait_approval_node` 零副作用；挂起期同 `thread_id` 普通聊天被互斥门禁拒绝入图；双并发审批仅成功一次；订单实质变更后原审批置 `invalidated`；恢复崩溃对账不重复写库、到期、撤回、失效均能关闭等待，最后一次进程崩溃也能对账或告警且不创建业务工单；高风险回复严禁宣称真实资金到账；插叙恢复与超时释放不删真实业务单且无死循环 |
 | **M4：完整分级 SSE、Streamlit 双视角 UI、Langfuse 与 Tier 2 全量评测 CI** | 无新增核心业务表（按需补索引） | 落地完整细粒度 SSE `status` 阶段与延迟指标拆解（TTFS / TTFT / Guardrail Latency / Buffering Overhead）；交付独立 Streamlit 双视角 Web UI（顾客对话窗 + 审核员审批/重试/告警/工单台）；接入脱敏后的 Langfuse 全链路追踪；冻结核心回归集与独立安全对抗/负样本集并建成 Tier 2 GitHub Actions 定时/发布前全量评测与 Langfuse Baseline 对比 | 完整演示“Token 切换身份 -> 分级流式对话 -> 触发三节点 HITL -> 审核台原子审批 -> 恢复落库”；Langfuse 与本地日志零明文 PII；Tier 2 跑通全维度指标（含 `FPR` 分子/分母与 95% CI）、量化缓冲延迟开销，按 §8.3 输出可核验的发布判定和基线对比报告 |
 
